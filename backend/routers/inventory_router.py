@@ -1,0 +1,267 @@
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from datetime import datetime
+import random
+from backend.database import get_db
+from backend.auth import require_roles
+
+router = APIRouter(prefix="/api/inventory", tags=["Inventory & Warehouse"])
+
+class StockInReq(BaseModel):
+    lot_no: str
+    part_code: str
+    qty: int
+    location: str = "KỆ-A01"
+    qc_status: str = "OK"
+    note: str = ""
+
+class StockOutReq(BaseModel):
+    lot_no: str
+    qty: int
+    po_number: str = ""
+    export_mode: str = "FIFO (Nhập trước xuất trước)"
+    note: str = ""
+
+class DamageReportReq(BaseModel):
+    lot_no: str
+    part_code: str
+    qty_damaged: int
+    defect_reason: str
+
+class ReworkReturnReq(BaseModel):
+    case_id: int
+    qty_reworked: int
+
+# 1. Tra cứu & truy xuất nguồn gốc (Admin, NV Kho, NV QC)
+@router.get("/trace")
+def trace_lookup(q: str = "", user=Depends(require_roles(["admin", "warehouse", "qc"]))):
+    conn = get_db()
+    kw = f"%{q.strip()}%"
+    lots = conn.execute(
+        """SELECT l.*, m.part_name, m.customer_code, m.label_color, m.color_hex
+           FROM inventory_lots l
+           LEFT JOIN packaging_master m ON l.part_code = m.part_code
+           WHERE l.lot_no LIKE ? OR l.part_code LIKE ? OR m.part_name LIKE ?
+           ORDER BY l.id DESC""",
+        (kw, kw, kw)
+    ).fetchall()
+
+    txs = conn.execute(
+        """SELECT * FROM stock_transactions
+           WHERE lot_no LIKE ? OR part_code LIKE ? OR tx_code LIKE ? OR po_number LIKE ?
+           ORDER BY id DESC LIMIT 50""",
+        (kw, kw, kw, kw)
+    ).fetchall()
+
+    labels = conn.execute(
+        """SELECT * FROM labels
+           WHERE label_code LIKE ? OR lot_no LIKE ? OR part_code LIKE ?
+           ORDER BY id DESC LIMIT 50""",
+        (kw, kw, kw)
+    ).fetchall()
+    conn.close()
+    return {
+        "lots": [dict(r) for r in lots],
+        "transactions": [dict(r) for r in txs],
+        "labels": [dict(r) for r in labels]
+    }
+
+# 2. Tồn kho sản phẩm / LOTNO + Dữ liệu biểu đồ (Admin, NV Kho, NV QC)
+@router.get("/lots")
+def get_inventory_lots(user=Depends(require_roles(["admin", "warehouse", "qc"]))):
+    conn = get_db()
+    lots = conn.execute(
+        """SELECT l.*, m.part_name, m.customer_code, m.label_color, m.color_hex, m.qty_per_bag, m.bags_per_box
+           FROM inventory_lots l
+           LEFT JOIN packaging_master m ON l.part_code = m.part_code
+           ORDER BY l.id DESC"""
+    ).fetchall()
+
+    # Tổng hợp số liệu cho biểu đồ theo mã sản phẩm
+    chart_summary = conn.execute(
+        """SELECT l.part_code, COALESCE(m.part_name, l.part_code) as part_name,
+                  SUM(l.qty_available) as total_available,
+                  SUM(l.qty_damaged) as total_damaged,
+                  SUM(l.qty_in) as total_in
+           FROM inventory_lots l
+           LEFT JOIN packaging_master m ON l.part_code = m.part_code
+           GROUP BY l.part_code"""
+    ).fetchall()
+    conn.close()
+    return {
+        "lots": [dict(r) for r in lots],
+        "chart_data": [dict(r) for r in chart_summary]
+    }
+
+# 3. Quản lý nhập kho (Admin, NV Kho)
+@router.get("/transactions")
+def get_transactions(tx_type: str = "", user=Depends(require_roles(["admin", "warehouse"]))):
+    conn = get_db()
+    if tx_type:
+        rows = conn.execute("SELECT * FROM stock_transactions WHERE tx_type = ? ORDER BY id DESC LIMIT 100", (tx_type,)).fetchall()
+    else:
+        rows = conn.execute("SELECT * FROM stock_transactions ORDER BY id DESC LIMIT 100").fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+
+@router.post("/stock-in")
+def create_stock_in(req: StockInReq, user=Depends(require_roles(["admin", "warehouse"]))):
+    if req.qty <= 0:
+        raise HTTPException(status_code=400, detail="Số lượng nhập kho phải lớn hơn 0")
+    conn = get_db()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    tx_code = f"PNK-{datetime.now().strftime('%y%m%d')}-{random.randint(100,999)}"
+
+    existing = conn.execute("SELECT * FROM inventory_lots WHERE lot_no = ?", (req.lot_no.strip(),)).fetchone()
+    if existing:
+        conn.execute(
+            "UPDATE inventory_lots SET qty_in = qty_in + ?, qty_available = qty_available + ?, location = ?, qc_status = ? WHERE lot_no = ?",
+            (req.qty, req.qty, req.location, req.qc_status, req.lot_no.strip())
+        )
+    else:
+        conn.execute(
+            """INSERT INTO inventory_lots (lot_no, part_code, qty_in, qty_available, qty_damaged, location, qc_status, created_by, created_at)
+               VALUES (?,?,?,?,0,?,?,?,?)""",
+            (req.lot_no.strip(), req.part_code.strip(), req.qty, req.qty, req.location, req.qc_status, user["username"], now)
+        )
+
+    conn.execute(
+        """INSERT INTO stock_transactions (tx_code, tx_type, lot_no, part_code, qty, po_number, export_mode, note, operator, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?)""",
+        (tx_code, "IN", req.lot_no.strip(), req.part_code.strip(), req.qty, "", "Nhập kho tiêu chuẩn", req.note, user["username"], now)
+    )
+    conn.commit()
+    conn.close()
+    return {"message": f"Nhập kho thành công {req.qty} pcs vào lô {req.lot_no} (Mã phiếu: {tx_code})"}
+
+
+@router.get("/packaging-parts")
+def get_packaging_parts(user=Depends(require_roles(["admin", "warehouse", "qc"]))):
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT DISTINCT part_code, part_name
+        FROM packaging_master
+        WHERE part_code IS NOT NULL AND TRIM(part_code) != ''
+        ORDER BY part_code ASC
+        """
+    ).fetchall()
+    conn.close()
+    return [
+        {
+            "part_code": r["part_code"].strip(),
+            "part_name": (r["part_name"] or "").strip(),
+        }
+        for r in rows
+    ]
+
+# 4. Quản lý xuất hàng & chế độ xuất (Admin, NV Kho)
+@router.post("/stock-out")
+def create_stock_out(req: StockOutReq, user=Depends(require_roles(["admin", "warehouse"]))):
+    if req.qty <= 0:
+        raise HTTPException(status_code=400, detail="Số lượng xuất hàng phải lớn hơn 0")
+    conn = get_db()
+    lot = conn.execute("SELECT * FROM inventory_lots WHERE lot_no = ?", (req.lot_no.strip(),)).fetchone()
+    if not lot:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy số LOTNO này trong kho")
+    if lot["qc_status"] == "HOLD" or lot["qc_status"] == "NG":
+        conn.close()
+        raise HTTPException(status_code=400, detail=f"Lô hàng đang ở trạng thái QC '{lot['qc_status']}', không được phép xuất kho!")
+    if lot["qty_available"] < req.qty:
+        conn.close()
+        raise HTTPException(status_code=400, detail=f"Tồn kho khả dụng chỉ còn {lot['qty_available']} pcs, không đủ xuất {req.qty} pcs")
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    tx_code = f"PXK-{datetime.now().strftime('%y%m%d')}-{random.randint(100,999)}"
+
+    conn.execute("UPDATE inventory_lots SET qty_available = qty_available - ? WHERE lot_no = ?", (req.qty, req.lot_no.strip()))
+    conn.execute(
+        """INSERT INTO stock_transactions (tx_code, tx_type, lot_no, part_code, qty, po_number, export_mode, note, operator, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?)""",
+        (tx_code, "OUT", req.lot_no.strip(), lot["part_code"], req.qty, req.po_number.strip(), req.export_mode, req.note, user["username"], now)
+    )
+
+    if req.po_number.strip():
+        conn.execute(
+            """UPDATE purchase_orders
+               SET shipped_qty = shipped_qty + ?,
+                   status = CASE WHEN shipped_qty + ? >= order_qty THEN 'Hoàn thành' ELSE 'Đang giao một phần' END
+               WHERE po_number = ?""",
+            (req.qty, req.qty, req.po_number.strip())
+        )
+
+    conn.commit()
+    conn.close()
+    return {"message": f"Đã xuất {req.qty} pcs từ lô {req.lot_no} (Mã phiếu: {tx_code})"}
+
+# 5. Hàng hỏng & nhập lại kho (Admin, NV Kho)
+@router.get("/damaged")
+def list_damaged(user=Depends(require_roles(["admin", "warehouse"]))):
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM damaged_items ORDER BY id DESC").fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@router.post("/damaged")
+def report_damaged(req: DamageReportReq, user=Depends(require_roles(["admin", "warehouse"]))):
+    if req.qty_damaged <= 0:
+        raise HTTPException(status_code=400, detail="Số lượng hàng hỏng phải > 0")
+    conn = get_db()
+    lot = conn.execute("SELECT * FROM inventory_lots WHERE lot_no = ?", (req.lot_no.strip(),)).fetchone()
+    if not lot or lot["qty_available"] < req.qty_damaged:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Số lượng tồn khả dụng của LOTNO không đủ để tách hàng hỏng")
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    case_code = f"DMG-{datetime.now().strftime('%y%m%d')}-{random.randint(10,99)}"
+
+    conn.execute(
+        "UPDATE inventory_lots SET qty_available = qty_available - ?, qty_damaged = qty_damaged + ? WHERE lot_no = ?",
+        (req.qty_damaged, req.qty_damaged, req.lot_no.strip())
+    )
+    conn.execute(
+        """INSERT INTO damaged_items (case_code, lot_no, part_code, qty_damaged, qty_reworked, defect_reason, status, reported_by, updated_at)
+           VALUES (?,?,?,?,0,?,'Chờ xử lý',?,?)""",
+        (case_code, req.lot_no.strip(), lot["part_code"], req.qty_damaged, req.defect_reason, user["username"], now)
+    )
+    conn.commit()
+    conn.close()
+    return {"message": f"Đã ghi nhận {req.qty_damaged} pcs hàng hỏng cần làm lại (Mã: {case_code})"}
+
+@router.post("/damaged/rework-return")
+def rework_return(req: ReworkReturnReq, user=Depends(require_roles(["admin", "warehouse"]))):
+    if req.qty_reworked <= 0:
+        raise HTTPException(status_code=400, detail="Số lượng nhập lại phải > 0")
+    conn = get_db()
+    item = conn.execute("SELECT * FROM damaged_items WHERE id = ?", (req.case_id,)).fetchone()
+    if not item:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu hàng hỏng")
+
+    remaining = item["qty_damaged"] - item["qty_reworked"]
+    if req.qty_reworked > remaining:
+        conn.close()
+        raise HTTPException(status_code=400, detail=f"Số lượng nhập lại vượt quá số hàng lỗi còn lại ({remaining} pcs)")
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    new_reworked = item["qty_reworked"] + req.qty_reworked
+    new_status = "Đã nhập lại kho" if new_reworked >= item["qty_damaged"] else "Đang làm lại"
+
+    conn.execute("UPDATE damaged_items SET qty_reworked = ?, status = ?, updated_at = ? WHERE id = ?",
+                 (new_reworked, new_status, now, req.case_id))
+    conn.execute("UPDATE inventory_lots SET qty_available = qty_available + ?, qty_damaged = qty_damaged - ? WHERE lot_no = ?",
+                 (req.qty_reworked, req.qty_reworked, item["lot_no"]))
+
+    tx_code = f"PNL-{datetime.now().strftime('%y%m%d')}-{random.randint(100,999)}"
+    conn.execute(
+        """INSERT INTO stock_transactions (tx_code, tx_type, lot_no, part_code, qty, po_number, export_mode, note, operator, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?)""",
+        (tx_code, "REWORK_IN", item["lot_no"], item["part_code"], req.qty_reworked, "", "Nhập lại sau Rework", f"Từ phiếu {item['case_code']}", user["username"], now)
+    )
+    conn.commit()
+    conn.close()
+    return {"message": f"Đã nhập lại kho {req.qty_reworked} pcs đạt chuẩn sau khi làm lại!"}
+

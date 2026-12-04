@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NISSEI Electric - Hệ Thống Quản Lý Kho & QC</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div id="toastBox" class="hidden"></div>
+
+  <!-- MÀN HÌNH ĐĂNG NHẬP -->
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center bg-slate-900 p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl p-6 md:p-8">
+      <div class="flex flex-col items-center text-center mb-6">
+        <img src="https://static.topcv.vn/company_logos/pRvGJL3CAcmE14KF63ro5XI0B0qWQ2Pa_1672113395____8cb3f0eeef38354a689cc7ff3f72094c.jpg"
+             alt="NISSEI Logo"
+             onerror="this.style.display='none'"
+             class="h-16 object-contain mb-3 rounded" />
+        <h1 class="text-xl font-extrabold text-slate-900">HỆ THỐNG QUẢN LÝ KHO & QC</h1>
+        <p class="text-xs text-slate-500 mt-1">CÔNG TY TNHH NISSEI ELECTRIC</p>
+      </div>
+
+      <form onsubmit="App.handleLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Tên đăng nhập</label>
+          <input id="loginUser" required placeholder="Nhập tài khoản..." class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-blue-700" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Mật khẩu</label>
+          <input id="loginPass" type="password" required placeholder="Nhập mật khẩu..." class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-blue-700" />
+        </div>
+        <button type="submit" class="w-full py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg text-sm shadow">
+          Đăng nhập hệ thống
+        </button>
+      </form>
+
+      <div class="mt-6 pt-4 border-t border-slate-100">
+        <p class="text-[11px] font-semibold text-slate-500 mb-2 text-center">Tài khoản dùng thử nhanh (Mật khẩu: 123456):</p>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" onclick="App.quickFill('admin','123456')" class="py-1.5 px-2 bg-purple-50 text-purple-800 border border-purple-200 rounded text-xs font-semibold hover:bg-purple-100">
+            Admin
+          </button>
+          <button type="button" onclick="App.quickFill('kho01','123456')" class="py-1.5 px-2 bg-blue-50 text-blue-800 border border-blue-200 rounded text-xs font-semibold hover:bg-blue-100">
+            NV Kho
+          </button>
+          <button type="button" onclick="App.quickFill('qc01','123456')" class="py-1.5 px-2 bg-amber-50 text-amber-800 border border-amber-200 rounded text-xs font-semibold hover:bg-amber-100">
+            NV QC
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MÀN HÌNH LÀM VIỆC CHÍNH -->
+  <div id="appScreen" class="hidden min-h-screen flex flex-col md:flex-row">
+    <!-- SIDEBAR PC -->
+    <aside class="desktop-sidebar w-64 bg-slate-900 text-white flex flex-col shrink-0">
+      <div class="p-4 border-b border-slate-800 flex items-center gap-3 bg-white text-slate-900">
+        <img src="https://static.topcv.vn/company_logos/pRvGJL3CAcmE14KF63ro5XI0B0qWQ2Pa_1672113395____8cb3f0eeef38354a689cc7ff3f72094c.jpg"
+             alt="NISSEI"
+             onerror="this.style.display='none'"
+             class="h-10 object-contain rounded" />
+        <div class="min-w-0">
+          <div class="font-extrabold text-sm text-blue-900 truncate">NISSEI WMS</div>
+          <div class="text-[11px] text-slate-500 truncate">Quản lý Kho & QC</div>
+        </div>
+      </div>
+
+      <div class="p-3 bg-slate-800/70 border-b border-slate-800">
+        <div id="sidebarUserName" class="text-xs font-bold text-white truncate"></div>
+        <div id="sidebarUserRole" class="text-[11px] text-sky-400 mt-0.5 truncate"></div>
+      </div>
+
+      <nav id="sidebarMenu" class="flex-1 p-2.5 space-y-1 overflow-y-auto"></nav>
+
+      <div class="p-3 border-t border-slate-800">
+        <button onclick="App.logout()" class="w-full py-2 bg-rose-600/90 hover:bg-rose-600 text-white rounded-lg text-xs font-semibold">
+          Đăng xuất
+        </button>
+      </div>
+    </aside>
+
+    <!-- HEADER MOBILE -->
+    <header class="mobile-top-header bg-white border-b border-slate-200 px-3 py-2.5 flex items-center justify-between sticky top-0 z-30">
+      <div class="flex items-center gap-2 min-w-0">
+        <img src="https://static.topcv.vn/company_logos/pRvGJL3CAcmE14KF63ro5XI0B0qWQ2Pa_1672113395____8cb3f0eeef38354a689cc7ff3f72094c.jpg"
+             alt="NISSEI"
+             onerror="this.style.display='none'"
+             class="h-8 object-contain" />
+        <div class="min-w-0">
+          <div class="font-bold text-xs text-slate-900 truncate">NISSEI KHO & QC</div>
+          <div id="mobileUserRole" class="text-[10px] text-blue-700 font-semibold truncate"></div>
+        </div>
+      </div>
+      <button onclick="App.logout()" class="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded text-xs font-semibold">
+        Thoát
+      </button>
+    </header>
+
+    <!-- NỘI DUNG CHÍNH -->
+    <main class="flex-1 flex flex-col min-w-0 main-content-area">
+      <div class="bg-white border-b border-slate-200 px-4 md:px-6 py-3.5 flex items-center justify-between">
+        <h2 id="pageTitle" class="text-base md:text-lg font-extrabold text-slate-800 truncate">Tổng quan</h2>
+        <span class="text-[11px] px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full font-semibold whitespace-nowrap">
+          SQLite + Máy đo lực 10s
+        </span>
+      </div>
+
+      <div id="tabContent" class="p-3 md:p-6 flex-1"></div>
+    </main>
+
+    <!-- BOTTOM NAVIGATION MOBILE -->
+    <nav class="mobile-bottom-nav fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-40 shadow-lg">
+      <div id="mobileBottomItems" class="flex items-center justify-around"></div>
+    </nav>
+
+    <!-- DRAWER MENU MOBILE ĐẦY ĐỦ -->
+    <div id="mobileDrawer" class="hidden fixed inset-0 bg-black/50 z-50 flex flex-col justify-end">
+      <div class="bg-white rounded-t-2xl max-h-[80vh] flex flex-col">
+        <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+          <span class="font-bold text-sm text-slate-800">Danh mục chức năng hệ thống</span>
+          <button onclick="App.toggleMobileDrawer()" class="px-3 py-1 bg-slate-100 rounded-lg text-xs font-bold">Đóng</button>
+        </div>
+        <div id="mobileDrawerMenu" class="overflow-y-auto pb-6"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nạp các module JavaScript đã tách nhỏ -->
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/modules/trace_module.js"></script>
+  <script src="/static/js/modules/warehouse_module.js"></script>
+  <script src="/static/js/modules/labels_po_module.js"></script>
+  <script src="/static/js/modules/qc_module.js"></script>
+  <script src="/static/js/modules/admin_account_module.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

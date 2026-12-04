@@ -1,0 +1,3 @@
+.\cloudflared.exe --version
+.\cloudflared.exe tunnel --url http://127.0.0.1:
+https://housewives-deemed-postings-var.trycloudflare.com/
