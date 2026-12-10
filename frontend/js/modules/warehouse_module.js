@@ -356,15 +356,17 @@ const WarehouseModule = {
   },
 
   // Tab: Quản lý xuất hàng & chế độ xuất
+  // Tab: Quản lý xuất hàng & chế độ xuất (Lọc 2 chiều PO <-> LOTNO)
   async renderStockOut(container) {
-    const [txsRes, invData, orders] = await Promise.all([
+    const [txsRes, invData, ordersRes] = await Promise.all([
       ApiClient.request("/api/inventory/transactions?tx_type=OUT"),
       ApiClient.request("/api/inventory/lots"),
       ApiClient.request("/api/orders")
     ]);
     this.stockOutTxs = Array.isArray(txsRes) ? txsRes : (txsRes.items || txsRes.data || []);
     this.stockOutLimit = 15;
-    const validLots = invData.lots.filter(l => l.qty_available > 0);
+    this.stockOutValidLots = (Array.isArray(invData.lots) ? invData.lots : []).filter(l => l.qty_available > 0);
+    this.stockOutOrders = Array.isArray(ordersRes) ? ordersRes : (ordersRes.items || ordersRes.data || []);
 
     container.innerHTML = `
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -380,17 +382,21 @@ const WarehouseModule = {
               </select>
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Chọn lô hàng (LOTNO) *</label>
-              <select id="outLotNo" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
-                ${validLots.map(l => `<option value="${l.lot_no}">${l.lot_no} (${l.part_code} - Tồn: ${l.qty_available} - QC: ${l.qc_status})</option>`).join("")}
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Đơn hàng / PO liên kết</label>
+              <select id="outPo" onchange="WarehouseModule.onStockOutPoChange()" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+                <option value="">-- Xuất nội bộ / Không theo PO --</option>
+                ${this.stockOutOrders.map(o => {
+                  const remain = Math.max(0, o.order_qty - o.shipped_qty);
+                  return `<option value="${o.po_number}">${o.po_number} | ${o.part_code} (Còn: ${remain.toLocaleString()} pcs) - ${o.customer_name}</option>`;
+                }).join("")}
               </select>
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Đơn hàng / PO liên kết</label>
-              <select id="outPo" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
-                <option value="">-- Xuất nội bộ / Không theo PO --</option>
-                ${orders.map(o => `<option value="${o.po_number}">${o.po_number} - ${o.customer_name}</option>`).join("")}
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Chọn lô hàng (LOTNO) *</label>
+              <select id="outLotNo" required onchange="WarehouseModule.onStockOutLotChange()" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+                ${this.stockOutValidLots.map(l => `<option value="${l.lot_no}">${l.lot_no} (${l.part_code}${l.part_name ? ' - ' + l.part_name : ''} | Tồn: ${l.qty_available.toLocaleString()} | QC: ${l.qc_status})</option>`).join("")}
               </select>
+              <div id="outMatchHint" class="mt-1.5 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5"></div>
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">Số lượng xuất (pcs) *</label>
@@ -413,7 +419,105 @@ const WarehouseModule = {
       </div>
     `;
 
+    this.onStockOutLotChange();
     this.renderStockOutTable();
+  },
+
+  onStockOutPoChange() {
+    const poSel = document.getElementById("outPo");
+    const lotSel = document.getElementById("outLotNo");
+    const qtyInput = document.getElementById("outQty");
+    const hint = document.getElementById("outMatchHint");
+    if (!poSel || !lotSel) return;
+
+    const poNum = poSel.value;
+    const prevLot = lotSel.value;
+
+    if (!poNum) {
+      lotSel.innerHTML = (this.stockOutValidLots || []).map(l =>
+        `<option value="${l.lot_no}">${l.lot_no} (${l.part_code}${l.part_name ? ' - ' + l.part_name : ''} | Tồn: ${l.qty_available.toLocaleString()} | QC: ${l.qc_status})</option>`
+      ).join("");
+      if (prevLot && Array.from(lotSel.options).some(o => o.value === prevLot)) {
+        lotSel.value = prevLot;
+      }
+      this.onStockOutLotChange(true);
+      return;
+    }
+
+    const po = (this.stockOutOrders || []).find(o => o.po_number === poNum);
+    if (!po) return;
+
+    const matchedLots = (this.stockOutValidLots || []).filter(
+      l => (l.part_code || "").trim() === (po.part_code || "").trim()
+    );
+
+    if (matchedLots.length === 0) {
+      lotSel.innerHTML = `<option value="">-- Không có LOTNO nào trong kho cho mã ${po.part_code} --</option>`;
+      if (hint) {
+        hint.innerHTML = `<span class="text-rose-600 font-semibold">Cảnh báo:</span> Không có lô hàng khả dụng nào thuộc mã <strong>${po.part_code}</strong> của đơn <strong>${po.po_number}</strong>.`;
+      }
+      return;
+    }
+
+    lotSel.innerHTML = matchedLots.map(l =>
+      `<option value="${l.lot_no}">${l.lot_no} (${l.part_code}${l.part_name ? ' - ' + l.part_name : ''} | Tồn: ${l.qty_available.toLocaleString()} | QC: ${l.qc_status})</option>`
+    ).join("");
+
+    if (prevLot && matchedLots.some(l => l.lot_no === prevLot)) {
+      lotSel.value = prevLot;
+    }
+
+    const activeLot = matchedLots.find(l => l.lot_no === lotSel.value) || matchedLots[0];
+    const remainPo = Math.max(0, po.order_qty - po.shipped_qty);
+    if (qtyInput && activeLot) {
+      const suggestQty = remainPo > 0 ? Math.min(remainPo, activeLot.qty_available) : activeLot.qty_available;
+      if (suggestQty > 0) qtyInput.value = suggestQty;
+    }
+    if (hint) {
+      hint.innerHTML = `Khớp mã <strong>${po.part_code}</strong> • Có <strong>${matchedLots.length}</strong> lô khả dụng • PO còn cần giao: <strong>${remainPo.toLocaleString()} pcs</strong>`;
+    }
+  },
+
+  onStockOutLotChange(skipPoFilter = false) {
+    const lotSel = document.getElementById("outLotNo");
+    const poSel = document.getElementById("outPo");
+    const hint = document.getElementById("outMatchHint");
+    if (!lotSel || !poSel) return;
+
+    const lotNo = lotSel.value;
+    const lot = (this.stockOutValidLots || []).find(l => l.lot_no === lotNo);
+    const currentPo = poSel.value;
+
+    if (!lot) {
+      if (hint) hint.innerHTML = "";
+      return;
+    }
+
+    const matchedOrders = (this.stockOutOrders || []).filter(
+      o => (o.part_code || "").trim() === (lot.part_code || "").trim()
+    );
+
+    if (!skipPoFilter) {
+      poSel.innerHTML = `<option value="">-- Xuất nội bộ / Không theo PO (${matchedOrders.length} PO khớp mã ${lot.part_code}) --</option>` +
+        matchedOrders.map(o => {
+          const remain = Math.max(0, o.order_qty - o.shipped_qty);
+          return `<option value="${o.po_number}">${o.po_number} | ${o.part_code} (Còn: ${remain.toLocaleString()} pcs) - ${o.customer_name}</option>`;
+        }).join("");
+
+      if (currentPo && matchedOrders.some(o => o.po_number === currentPo)) {
+        poSel.value = currentPo;
+      }
+    }
+
+    const selectedPoObj = matchedOrders.find(o => o.po_number === poSel.value);
+    if (hint) {
+      if (selectedPoObj) {
+        const remainPo = Math.max(0, selectedPoObj.order_qty - selectedPoObj.shipped_qty);
+        hint.innerHTML = `Lô <strong>${lot.lot_no}</strong> (${lot.part_code}) • Tồn: <strong>${lot.qty_available.toLocaleString()} pcs</strong> • PO còn giao: <strong>${remainPo.toLocaleString()} pcs</strong>`;
+      } else {
+        hint.innerHTML = `Lô <strong>${lot.lot_no}</strong> • Mã hàng: <strong>${lot.part_code}</strong> • Tồn khả dụng: <strong>${lot.qty_available.toLocaleString()} pcs</strong> (${matchedOrders.length} PO phù hợp)`;
+      }
+    }
   },
 
   loadMoreStockOut() {
