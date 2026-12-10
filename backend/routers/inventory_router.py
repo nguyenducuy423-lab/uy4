@@ -59,11 +59,25 @@ def trace_lookup(q: str = "", user=Depends(require_roles(["admin", "warehouse", 
            ORDER BY id DESC LIMIT 50""",
         (kw, kw, kw)
     ).fetchall()
+    lot_list = [dict(r) for r in lots]
+    lot_nos = [l["lot_no"] for l in lot_list if l.get("lot_no")]
+    if lot_nos:
+        ph = ",".join("?" for _ in lot_nos)
+        forces = [dict(r) for r in conn.execute(
+            f"SELECT * FROM force_measurements WHERE lot_no IN ({ph}) OR lot_no LIKE ? OR part_code LIKE ? ORDER BY id DESC LIMIT 100",
+            (*lot_nos, kw, kw)
+        ).fetchall()]
+    else:
+        forces = [dict(r) for r in conn.execute(
+            "SELECT * FROM force_measurements WHERE lot_no LIKE ? OR part_code LIKE ? ORDER BY id DESC LIMIT 100",
+            (kw, kw)
+        ).fetchall()]
     conn.close()
     return {
-        "lots": [dict(r) for r in lots],
+        "lots": lot_list,
         "transactions": [dict(r) for r in txs],
-        "labels": [dict(r) for r in labels]
+        "labels": [dict(r) for r in labels],
+        "force_measurements": forces
     }
 
 # 2. Tồn kho sản phẩm / LOTNO + Dữ liệu biểu đồ (Admin, NV Kho, NV QC)
@@ -202,12 +216,12 @@ def create_stock_out(req: StockOutReq, user=Depends(require_roles(["admin", "war
         ).fetchone()
         if not po_row:
             conn.close()
-            raise HTTPException(status_code=404, detail=f"Kh?ng t?m th?y ??n h?ng PO '{req.po_number.strip()}'")
+            raise HTTPException(status_code=404, detail=f"Không tìm thấy đơn hàng PO '{req.po_number.strip()}'")
         if po_row["part_code"].strip() != lot["part_code"].strip():
             conn.close()
             raise HTTPException(
                 status_code=400,
-                detail=f"Sai m? h?ng! L? {req.lot_no.strip()} thu?c m? '{lot['part_code']}', trong khi PO {req.po_number.strip()} ??t m? '{po_row['part_code']}'"
+                detail=f"Sai mã hàng! Lô {req.lot_no.strip()} thuộc mã '{lot['part_code']}', trong khi PO {req.po_number.strip()} đặt mã '{po_row['part_code']}'"
             )
         conn.execute(
             """UPDATE purchase_orders
