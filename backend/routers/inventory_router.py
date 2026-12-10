@@ -142,17 +142,28 @@ def get_packaging_parts(user=Depends(require_roles(["admin", "warehouse", "qc"])
     conn = get_db()
     rows = conn.execute(
         """
-        SELECT DISTINCT part_code, part_name
+        SELECT id, part_code, part_name, customer_code, qty_per_bag, bags_per_box,
+               label_color, color_hex, min_force_n, max_force_n, notes
         FROM packaging_master
         WHERE part_code IS NOT NULL AND TRIM(part_code) != ''
-        ORDER BY part_code ASC
+        ORDER BY id ASC
         """
     ).fetchall()
     conn.close()
     return [
         {
+            "id": r["id"],
             "part_code": r["part_code"].strip(),
             "part_name": (r["part_name"] or "").strip(),
+            "customer_code": (r["customer_code"] or "").strip(),
+            "qty_per_bag": int(r["qty_per_bag"] or 100),
+            "bags_per_box": int(r["bags_per_box"] or 1),
+            "qty_per_box": int(r["qty_per_bag"] or 100) * int(r["bags_per_box"] or 1),
+            "label_color": (r["label_color"] or "Trắng tiêu chuẩn").strip(),
+            "color_hex": (r["color_hex"] or "#f8fafc").strip(),
+            "min_force_n": float(r["min_force_n"] or 15.0),
+            "max_force_n": float(r["max_force_n"] or 35.0),
+            "notes": (r["notes"] or "").strip(),
         }
         for r in rows
     ]
@@ -185,6 +196,19 @@ def create_stock_out(req: StockOutReq, user=Depends(require_roles(["admin", "war
     )
 
     if req.po_number.strip():
+        po_row = conn.execute(
+            "SELECT part_code, order_qty, shipped_qty FROM purchase_orders WHERE po_number = ?",
+            (req.po_number.strip(),)
+        ).fetchone()
+        if not po_row:
+            conn.close()
+            raise HTTPException(status_code=404, detail=f"Kh?ng t?m th?y ??n h?ng PO '{req.po_number.strip()}'")
+        if po_row["part_code"].strip() != lot["part_code"].strip():
+            conn.close()
+            raise HTTPException(
+                status_code=400,
+                detail=f"Sai m? h?ng! L? {req.lot_no.strip()} thu?c m? '{lot['part_code']}', trong khi PO {req.po_number.strip()} ??t m? '{po_row['part_code']}'"
+            )
         conn.execute(
             """UPDATE purchase_orders
                SET shipped_qty = shipped_qty + ?,

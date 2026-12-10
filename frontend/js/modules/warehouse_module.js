@@ -188,11 +188,16 @@ const WarehouseModule = {
     this.stockInLimit = 15;
     const parts = Array.isArray(partsRes) ? partsRes : (partsRes.items || partsRes.data || []);
 
+    this.cachedParts = parts;
+    const defaultPart = parts[0] || null;
+    const defaultBoxQty = defaultPart ? (defaultPart.qty_per_box || (defaultPart.qty_per_bag * defaultPart.bags_per_box) || 500) : 500;
+
     const partOptionsHtml = parts.length
       ? parts.map((item) => {
           const code = (item.part_code || "").trim();
           const name = (item.part_name || "").trim();
-          return `<option value="${code}">${name ? `${code} - ${name}` : code}</option>`;
+          const cust = (item.customer_code || "").trim();
+          return `<option value="${code}">${code}${name ? ` - ${name}` : ""}${cust ? ` [${cust}]` : ""}</option>`;
         }).join("")
       : `<option value="">-- Không có mã sản phẩm --</option>`;
 
@@ -206,15 +211,18 @@ const WarehouseModule = {
               <input id="inLotNo" required placeholder="VD: LOT261201-01" class="w-full px-3 py-2 border rounded-lg text-sm" />
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Mã sản phẩm *</label>
-              <select id="inPartCode" required class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Mã sản phẩm (${parts.length} mã) *</label>
+              <select id="inPartCode" required onchange="WarehouseModule.onStockInPartChange()" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
                 ${partOptionsHtml}
               </select>
+              <div id="inPartSpecHint" class="mt-1.5 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5">
+                ${defaultPart ? `Quy cách: <strong>${defaultPart.qty_per_bag} pcs/bọc</strong> × <strong>${defaultPart.bags_per_box} bọc/thùng</strong> = <strong>${defaultBoxQty} pcs/thùng</strong> | Màu tem: <strong>${defaultPart.label_color}</strong>` : ""}
+              </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Số lượng (pcs) *</label>
-                <input id="inQty" type="number" min="1" required value="500" class="w-full px-3 py-2 border rounded-lg text-sm" />
+                <input id="inQty" type="number" min="1" required value="${defaultBoxQty}" class="w-full px-3 py-2 border rounded-lg text-sm" />
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Vị trí lưu kho</label>
@@ -311,6 +319,19 @@ const WarehouseModule = {
         </div>
       ` : ""}
     `;
+  },
+
+  onStockInPartChange() {
+    const code = document.getElementById("inPartCode")?.value;
+    const part = (this.cachedParts || []).find(p => p.part_code === code);
+    if (!part) return;
+    const boxQty = part.qty_per_box || (part.qty_per_bag * part.bags_per_box) || 100;
+    const qtyInput = document.getElementById("inQty");
+    if (qtyInput) qtyInput.value = boxQty;
+    const hint = document.getElementById("inPartSpecHint");
+    if (hint) {
+      hint.innerHTML = `Quy cách: <strong>${part.qty_per_bag} pcs/bọc</strong> × <strong>${part.bags_per_box} bọc/thùng</strong> = <strong>${boxQty} pcs/thùng</strong> | Màu tem: <strong>${part.label_color}</strong>`;
+    }
   },
 
   async submitStockIn(e) {

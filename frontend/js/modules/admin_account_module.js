@@ -1,7 +1,15 @@
 const AdminAccountModule = {
+  usersList: [],
+  userLimit: 15,
+  logsList: [],
+  logLimit: 10,
+
   // Tab: Quản lý User hệ thống (Chỉ Admin)
   async renderUsers(container) {
+    this.userLimit = 15;
     const users = await ApiClient.request("/api/users");
+    this.usersList = Array.isArray(users) ? users : [];
+
     container.innerHTML = `
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
@@ -38,7 +46,7 @@ const AdminAccountModule = {
         </div>
 
         <div class="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <h3 class="text-base font-bold text-slate-800 mb-3">Danh sách tài khoản hệ thống (${users.length})</h3>
+          <h3 class="text-base font-bold text-slate-800 mb-3">Danh sách tài khoản hệ thống <span id="userTotalBadge">(${this.usersList.length})</span></h3>
           <div class="table-responsive border border-slate-200 rounded-lg">
             <table>
               <thead>
@@ -50,40 +58,89 @@ const AdminAccountModule = {
                   <th>Quản trị (Sửa / Tạm ngừng / Xóa)</th>
                 </tr>
               </thead>
-              <tbody>
-                ${users.map(u => {
-                  const roleLabel = u.role === "admin" ? "Quản trị viên" : u.role === "warehouse" ? "NV Kho" : "NV QC";
-                  const isSuspended = u.status === "suspended";
-                  return `
-                  <tr>
-                    <td class="font-bold text-slate-800">${u.username}</td>
-                    <td>${u.full_name}</td>
-                    <td><span class="badge ${u.role === 'admin' ? 'bg-purple-100 text-purple-800' : u.role === 'qc' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}">${roleLabel}</span></td>
-                    <td><span class="badge ${isSuspended ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">${isSuspended ? 'Tạm ngừng' : 'Đang hoạt động'}</span></td>
-                    <td class="space-x-1">
-                      ${u.username !== 'admin' ? `
-                        <button onclick="AdminAccountModule.toggleStatus(${u.id}, '${u.full_name}', '${u.role}', '${u.department}', '${isSuspended ? 'active' : 'suspended'}')"
-                          class="px-2.5 py-1 rounded text-xs font-medium ${isSuspended ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'}">
-                          ${isSuspended ? 'Mở khóa' : 'Tạm ngừng'}
-                        </button>
-                        <button onclick="AdminAccountModule.resetPassword(${u.id}, '${u.full_name}', '${u.role}', '${u.department}', '${u.status}')"
-                          class="px-2.5 py-1 bg-slate-100 text-slate-700 rounded text-xs font-medium hover:bg-slate-200">
-                          Đặt lại MK
-                        </button>
-                        <button onclick="AdminAccountModule.deleteUser(${u.id}, '${u.username}')"
-                          class="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded text-xs font-medium hover:bg-rose-100">
-                          Xóa
-                        </button>
-                      ` : `<span class="text-xs text-slate-400 italic">Quyền tối cao</span>`}
-                    </td>
-                  </tr>
-                `}).join("")}
-              </tbody>
+              <tbody id="usersTableBody"></tbody>
             </table>
           </div>
+          <div id="usersPaginationBar"></div>
         </div>
       </div>
     `;
+
+    this.renderUsersTable();
+  },
+
+  loadMoreUsers() {
+    this.userLimit += 20;
+    this.renderUsersTable();
+  },
+
+  collapseUsers() {
+    this.userLimit = 15;
+    this.renderUsersTable();
+  },
+
+  renderUsersTable() {
+    const tbody = document.getElementById("usersTableBody");
+    const paginationBar = document.getElementById("usersPaginationBar");
+    const totalBadge = document.getElementById("userTotalBadge");
+    if (!tbody) return;
+
+    if (totalBadge) {
+      totalBadge.textContent = `(${this.usersList.length})`;
+    }
+
+    const visibleRows = this.usersList.slice(0, this.userLimit);
+    const remainingRows = Math.max(0, this.usersList.length - visibleRows.length);
+    const nextStep = Math.min(20, remainingRows);
+
+    tbody.innerHTML = visibleRows.map(u => {
+      const roleLabel = u.role === "admin" ? "Quản trị viên" : u.role === "warehouse" ? "NV Kho" : "NV QC";
+      const isSuspended = u.status === "suspended";
+      return `
+        <tr>
+          <td class="font-bold text-slate-800">${u.username}</td>
+          <td>${u.full_name}</td>
+          <td><span class="badge ${u.role === 'admin' ? 'bg-purple-100 text-purple-800' : u.role === 'qc' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}">${roleLabel}</span></td>
+          <td><span class="badge ${isSuspended ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">${isSuspended ? 'Tạm ngừng' : 'Đang hoạt động'}</span></td>
+          <td class="space-x-1">
+            ${u.username !== 'admin' ? `
+              <button onclick="AdminAccountModule.toggleStatus(${u.id}, '${u.full_name}', '${u.role}', '${u.department}', '${isSuspended ? 'active' : 'suspended'}')"
+                class="px-2.5 py-1 rounded text-xs font-medium ${isSuspended ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'}">
+                ${isSuspended ? 'Mở khóa' : 'Tạm ngừng'}
+              </button>
+              <button onclick="AdminAccountModule.resetPassword(${u.id}, '${u.full_name}', '${u.role}', '${u.department}', '${u.status}')"
+                class="px-2.5 py-1 bg-slate-100 text-slate-700 rounded text-xs font-medium hover:bg-slate-200">
+                Đặt lại MK
+              </button>
+              <button onclick="AdminAccountModule.deleteUser(${u.id}, '${u.username}')"
+                class="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded text-xs font-medium hover:bg-rose-100">
+                Xóa
+              </button>
+            ` : `<span class="text-xs text-slate-400 italic">Quyền tối cao</span>`}
+          </td>
+        </tr>
+      `;
+    }).join("") || `<tr><td colspan="5" class="text-center text-slate-400 py-4">Chưa có tài khoản nào</td></tr>`;
+
+    if (paginationBar) {
+      paginationBar.innerHTML = this.usersList.length > 15 ? `
+        <div class="mt-2.5 flex items-center justify-between text-xs text-slate-500">
+          <span>Đang hiển thị <strong>${visibleRows.length}</strong> / ${this.usersList.length} tài khoản</span>
+          <div class="flex gap-2">
+            ${remainingRows > 0 ? `
+              <button type="button" onclick="AdminAccountModule.loadMoreUsers()" class="px-3.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold rounded-lg border border-blue-200">
+                Xem thêm (+${nextStep} mục)
+              </button>
+            ` : ""}
+            ${this.userLimit > 15 ? `
+              <button type="button" onclick="AdminAccountModule.collapseUsers()" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg">
+                Thu gọn
+              </button>
+            ` : ""}
+          </div>
+        </div>
+      ` : "";
+    }
   },
 
   async createUser(e) {
@@ -146,7 +203,10 @@ const AdminAccountModule = {
 
   // Tab: Cấu hình & Sao lưu hệ thống (Admin toàn quyền)
   async renderSystemBackup(container) {
+    this.logLimit = 10;
     const cfg = await ApiClient.request("/api/qc/system-config");
+    this.logsList = Array.isArray(cfg.logs) ? cfg.logs : [];
+
     container.innerHTML = `
       <div class="space-y-5">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -188,7 +248,7 @@ const AdminAccountModule = {
         </div>
 
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <h3 class="text-base font-bold text-slate-800 mb-3">Nhật ký hoạt động quản trị hệ thống</h3>
+          <h3 class="text-base font-bold text-slate-800 mb-3">Nhật ký hoạt động quản trị hệ thống <span id="logTotalBadge">(${this.logsList.length})</span></h3>
           <div class="table-responsive border border-slate-200 rounded-lg">
             <table>
               <thead>
@@ -199,21 +259,69 @@ const AdminAccountModule = {
                   <th>Người thực hiện</th>
                 </tr>
               </thead>
-              <tbody>
-                ${cfg.logs.map(l => `
-                  <tr>
-                    <td class="text-xs font-mono text-slate-500">${l.created_at}</td>
-                    <td class="font-bold text-blue-700 text-xs">${l.action}</td>
-                    <td class="text-xs">${l.detail}</td>
-                    <td class="font-semibold text-xs">${l.actor}</td>
-                  </tr>
-                `).join("")}
-              </tbody>
+              <tbody id="systemLogsTableBody"></tbody>
             </table>
           </div>
+          <div id="systemLogsPaginationBar"></div>
         </div>
       </div>
     `;
+
+    this.renderSystemLogsTable();
+  },
+
+  loadMoreLogs() {
+    this.logLimit += 20;
+    this.renderSystemLogsTable();
+  },
+
+  collapseLogs() {
+    this.logLimit = 10;
+    this.renderSystemLogsTable();
+  },
+
+  renderSystemLogsTable() {
+    const tbody = document.getElementById("systemLogsTableBody");
+    const paginationBar = document.getElementById("systemLogsPaginationBar");
+    const totalBadge = document.getElementById("logTotalBadge");
+    if (!tbody) return;
+
+    if (totalBadge) {
+      totalBadge.textContent = `(${this.logsList.length})`;
+    }
+
+    const visibleRows = this.logsList.slice(0, this.logLimit);
+    const remainingRows = Math.max(0, this.logsList.length - visibleRows.length);
+    const nextStep = Math.min(20, remainingRows);
+
+    tbody.innerHTML = visibleRows.map(l => `
+      <tr>
+        <td class="text-xs font-mono text-slate-500">${l.created_at}</td>
+        <td class="font-bold text-blue-700 text-xs">${l.action}</td>
+        <td class="text-xs">${l.detail}</td>
+        <td class="font-semibold text-xs">${l.actor}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="4" class="text-center text-slate-400 py-4">Chưa có nhật ký hoạt động nào</td></tr>`;
+
+    if (paginationBar) {
+      paginationBar.innerHTML = this.logsList.length > 10 ? `
+        <div class="mt-2.5 flex items-center justify-between text-xs text-slate-500">
+          <span>Đang hiển thị <strong>${visibleRows.length}</strong> / ${this.logsList.length} nhật ký</span>
+          <div class="flex gap-2">
+            ${remainingRows > 0 ? `
+              <button type="button" onclick="AdminAccountModule.loadMoreLogs()" class="px-3.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold rounded-lg border border-blue-200">
+                Xem thêm (+${nextStep} mục)
+              </button>
+            ` : ""}
+            ${this.logLimit > 10 ? `
+              <button type="button" onclick="AdminAccountModule.collapseLogs()" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg">
+                Thu gọn
+              </button>
+            ` : ""}
+          </div>
+        </div>
+      ` : "";
+    }
   },
 
   async downloadBackup() {

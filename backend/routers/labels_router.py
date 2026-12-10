@@ -27,7 +27,13 @@ class CreatePOReq(BaseModel):
 @router.get("/labels")
 def list_labels(user=Depends(require_roles(["admin", "warehouse"]))):
     conn = get_db()
-    rows = conn.execute("SELECT * FROM labels WHERE status != 'DELETED' ORDER BY id DESC").fetchall()
+    rows = conn.execute(
+        """SELECT l.*, m.part_name, m.customer_code, m.qty_per_bag, m.bags_per_box, m.color_hex, m.notes
+           FROM labels l
+           LEFT JOIN packaging_master m ON l.part_code = m.part_code
+           WHERE l.status != 'DELETED'
+           ORDER BY l.id DESC"""
+    ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
 
@@ -46,9 +52,20 @@ def create_label(req: CreateLabelReq, user=Depends(require_roles(["admin", "ware
            VALUES (?,?,?,?,?,?,'ACTIVE',?,?)""",
         (code, req.label_type, req.lot_no.strip(), req.part_code.strip(), req.qty, color, user["username"], now)
     )
+    new_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    created_row = conn.execute(
+        """SELECT l.*, m.part_name, m.customer_code, m.qty_per_bag, m.bags_per_box, m.color_hex, m.notes
+           FROM labels l
+           LEFT JOIN packaging_master m ON l.part_code = m.part_code
+           WHERE l.id = ?""",
+        (new_id,)
+    ).fetchone()
     conn.commit()
     conn.close()
-    return {"message": f"Đã tạo và in tem {code} (Màu tem: {color})"}
+    return {
+        "message": f"Đã tạo và in tem {code} (Màu tem: {color})",
+        "label": dict(created_row) if created_row else None
+    }
 
 # Xóa tem & chuyển sang mục Tem đã xóa (Admin, NV Kho)
 @router.post("/labels/{label_id}/delete")

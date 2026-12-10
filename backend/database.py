@@ -187,78 +187,665 @@ def init_db():
         )
 
         masters_seed = [
-            ("NS-CBL-101", "Dây cáp cảm biến ABS Type-A", "TOYOTA-VN", 100, 10, "Xanh dương", "#2563eb", 18.0, 32.0, "Chống tĩnh điện, dán tem góc trái"),
-            ("NS-HRN-205", "Bộ dây dẫn động cơ chính", "HONDA-JP", 50, 8, "Xanh lá", "#16a34a", 22.0, 40.0, "Đóng túi hút chân không"),
-            ("NS-CON-309", "Đầu nối tín hiệu 12-Pin", "DENSO-VN", 200, 12, "Vàng", "#eab308", 12.0, 25.0, "Kiểm tra lực rút 100% đầu lô"),
-            ("NS-WIR-412", "Cáp chịu nhiệt cao áp EV", "NIDEC-VN", 80, 10, "Đỏ", "#dc2626", 25.0, 45.0, "Hàng xuất khẩu ưu tiên FIFO"),
-        ]
+            [
+                        "13W4C-A124F4",
+                        "Q2295-13W4C",
+                        "NIKON",
+                        150,
+                        2,
+                        "Giấy màu xanh DA TRỜI",
+                        "#38bdf8",
+                        15.0,
+                        35.0,
+                        "Form: NIKON | Model: Q2295 | Tem bọc: 1/6 tờ A4  ngang = 150 × 70 mm | Tem thùng: 1/6 tờ A4 dọc = 105 × 99 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "A-1987-420-A",
+                        "MBN CONTACT UNIT (2000)",
+                        "SONY",
+                        450,
+                        1,
+                        "giấy trắng",
+                        "#f1f5f9",
+                        15.0,
+                        35.0,
+                        "Form: NEX+MBX | Model: EDX2000 | Tem bọc: 1/6 tờ A4 dọc = 105 × 99 mm | Tem thùng: 1/4 tờ A4 dọc = 105 × 148.5 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "A-2080-154-A",
+                        "MB N CONTACT UNIT  (3000)",
+                        "SONY",
+                        360,
+                        1,
+                        "giấy màu xanh lam",
+                        "#2563eb",
+                        15.0,
+                        35.0,
+                        "Form: NEX+MBX | Model: EDX-5100 | Tem bọc: 1/6 tờ A4 dọc = 105 × 99 mm | Tem thùng: 1/4 tờ A4 dọc = 105 × 148.5 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "A2231470C",
+                        "MB CHARGE UNIT (5600)",
+                        "SONY",
+                        72,
+                        2,
+                        "GIẤY trắng",
+                        "#f1f5f9",
+                        15.0,
+                        35.0,
+                        "Form: NEX+MBX | Model: EDX5600 | Tem bọc: 1/6 tờ A4 dọc = 105 × 99 mm | Tem thùng: 1/4 tờ A4 dọc = 105 × 148.5 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "A5018404A",
+                        "MB N CONTACT UNIT (6000)",
+                        "SONY",
+                        360,
+                        1,
+                        "giấy phòng sạch",
+                        "#e2e8f0",
+                        15.0,
+                        35.0,
+                        "Form: NEX+MBX | Model: EDX6000 | Tem bọc: 1/6 tờ A4 dọc = 105 × 99 mm | Tem thùng: 1/4 tờ A4 dọc = 105 × 148.5 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "A5029975A",
+                        "MB N CONTACT UNIT (5510)",
+                        "SONY",
+                        360,
+                        1,
+                        "giấy phòng sạch",
+                        "#e2e8f0",
+                        15.0,
+                        35.0,
+                        "Form: NEX+MBX | Model: EDX-5510 | Tem bọc: 1/6 tờ A4 dọc = 105 × 99 mm | Tem thùng: 1/4 tờ A4 dọc = 105 × 148.5 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "A5042183A",
+                        "MB N CONTACT UNIT(4200)",
+                        "SONY",
+                        360,
+                        1,
+                        "GIẤY MÀU VÀNG",
+                        "#eab308",
+                        15.0,
+                        35.0,
+                        "Form: NEX+MBX | Model: EDX-4200 | Tem bọc: 1/6 tờ A4 dọc = 105 × 99 mm | Tem thùng: 1/4 tờ A4 dọc = 105 × 148.5 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "A5053250A",
+                        "MB N CONTACT UNIT (6100)",
+                        "SONY",
+                        450,
+                        1,
+                        "giấy trắng in màu xanh dương nhạt",
+                        "#38bdf8",
+                        15.0,
+                        35.0,
+                        "Form: NEX+MBX | Model: EDX6100 | Tem bọc: 1/6 tờ A4 dọc = 105 × 99 mm | Tem thùng: 1/4 tờ A4 dọc = 105 × 148.5 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "A5084004A",
+                        "MB CHARGE UNIT (5510)",
+                        "SONY",
+                        72,
+                        2,
+                        "Giấy xanh lá cây đậm",
+                        "#15803d",
+                        15.0,
+                        35.0,
+                        "Form: NEX+MBX | Model: EDX-5510 | Tem bọc: 1/6 tờ A4 dọc = 105 × 99 mm | Tem thùng: 1/4 tờ A4 dọc = 105 × 148.5 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "A5084098A",
+                        "MB CHARGE UNIT (5500)",
+                        "SONY",
+                        72,
+                        2,
+                        "Giấy màu tím",
+                        "#9333ea",
+                        15.0,
+                        35.0,
+                        "Form: NEX+MBX | Model: EDX-5500 | Tem bọc: 1/6 tờ A4 dọc = 105 × 99 mm | Tem thùng: 1/4 tờ A4 dọc = 105 × 148.5 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "A5083511A",
+                        "MB N CONTACT UNIT (8100)",
+                        "SONY",
+                        360,
+                        1,
+                        "Giấy màu tím nhạt",
+                        "#c084fc",
+                        15.0,
+                        35.0,
+                        "Form: NEX+MBX | Model: EDX-8100 | Tem bọc: 1/6 tờ A4 dọc = 105 × 99 mm | Tem thùng: 1/4 tờ A4 dọc = 105 × 148.5 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "X-2592-905-1",
+                        "MB N CONTACT UNIT (TC)",
+                        "SONY",
+                        450,
+                        1,
+                        "giấy trắng in màu",
+                        "#f1f5f9",
+                        15.0,
+                        35.0,
+                        "Form: NEX+MBX | Model: VX-9148 | Tem bọc: 1/6 tờ A4 dọc = 105 × 99 mm | Tem thùng: 1/4 tờ A4 dọc = 105 × 148.5 mm | LOT: dd-mm-yyyy"
+            ],
+            [
+                        "X50050341",
+                        "VF MODULE ASSY (EP5N)",
+                        "SONY",
+                        125,
+                        4,
+                        "GIẤY MÀU XANH DƯƠNG",
+                        "#2563eb",
+                        15.0,
+                        35.0,
+                        "Form: LENS | Model: EP5N | Tem bọc: 1/8 tờ A4 dọc = 52,5 × 74,25 mm | Tem thùng: 1/6 tờ A4  ngang = 150 × 70 mm | LOT: yymdd"
+            ],
+            [
+                        "X-2593-720-4",
+                        "VF UNIT ASSY EP3N",
+                        "SONY",
+                        125,
+                        4,
+                        "giấy phòng sạch",
+                        "#e2e8f0",
+                        15.0,
+                        35.0,
+                        "Form: LENS | Model: EP3N | Tem bọc: 1/8 tờ A4 dọc = 52,5 × 74,25 mm | Tem thùng: 1/6 tờ A4  ngang = 150 × 70 mm | LOT: yymdd"
+            ],
+            [
+                        "X-2593-721-1",
+                        "VF ADAPTER ASSY EP3N",
+                        "SONY",
+                        1020,
+                        4,
+                        "giấy phòng sạch",
+                        "#e2e8f0",
+                        15.0,
+                        35.0,
+                        "Form: LENS | Model: EP3N ADAPTER CX79700 | Tem bọc: 1/8 tờ A4 dọc = 52,5 × 74,25 mm | Tem thùng: 1/6 tờ A4  ngang = 150 × 70 mm | LOT: yymdd"
+            ],
+            [
+                        "X50032632",
+                        "VF UNIT ASSY (EP3C)",
+                        "SONY",
+                        125,
+                        4,
+                        "GIẤY MÀU XANH LÁ CÂY NHẠT",
+                        "#4ade80",
+                        15.0,
+                        35.0,
+                        "Form: LENS | Model: EP3C | Tem bọc: 1/8 tờ A4 dọc = 52,5 × 74,25 mm | Tem thùng: 1/6 tờ A4  ngang = 150 × 70 mm | LOT: yymdd"
+            ],
+            [
+                        "101833611",
+                        "LENS ASSY W200 F2.0 (A11A)",
+                        "SONY",
+                        250,
+                        2,
+                        "Trắng (QR sẵn)",
+                        "#f8fafc",
+                        15.0,
+                        35.0,
+                        "Form: Tem có sẵn QR  code k cần tạo tem | Model: A11A | Tem bọc: Tem có sẵn QR code | Tem thùng: Tem có sẵn QR code | LOT: Tem có sẵn QR code"
+            ],
+            [
+                        "102046711",
+                        "LENS ASSY W190 F2.0 (N1872A)",
+                        "SONY",
+                        250,
+                        4,
+                        "Trắng (QR sẵn)",
+                        "#f8fafc",
+                        15.0,
+                        35.0,
+                        "Model: N1872A | Tem bọc: Tem có sẵn QR code | Tem thùng: Tem có sẵn QR code | LOT: Tem có sẵn QR code"
+            ]
+]
         cur.executemany(
             "INSERT INTO packaging_master (part_code, part_name, customer_code, qty_per_bag, bags_per_box, label_color, color_hex, min_force_n, max_force_n, notes) VALUES (?,?,?,?,?,?,?,?,?,?)",
             masters_seed
         )
 
-        pos_seed = [
-            ("PO-2026-8801", "Toyota Motor Việt Nam", "NS-CBL-101", 5000, 3200, "2026-12-10", "Đang giao một phần", now),
-            ("PO-2026-8802", "Honda Manufacturing", "NS-HRN-205", 2400, 2400, "2026-12-02", "Hoàn thành", now),
-            ("PO-2026-8803", "Denso Việt Nam", "NS-CON-309", 9600, 1200, "2026-12-18", "Đang xử lý", now),
-            ("PO-2026-8804", "Nidec Vietnam Corp", "NS-WIR-412", 3200, 0, "2026-12-22", "Chờ xuất kho", now),
-        ]
+        pos_seed = [tuple(r) + (now,) for r in [
+            [
+                        "7T012AE",
+                        "ASUE CO., LTD",
+                        "102046711",
+                        3000,
+                        5000,
+                        "2026-07-10",
+                        "Hoàn thành"
+            ],
+            [
+                        "160275601500010",
+                        "NIKON (THAILAND) CO., LTD.",
+                        "13W4C-A124F4",
+                        6000,
+                        0,
+                        "2026-08-03",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1334575001",
+                        "Hichain Logistics (SONY)",
+                        "101833611",
+                        10000,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1336415001",
+                        "Hichain Logistics (SONY)",
+                        "101833611",
+                        20000,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1336204002",
+                        "Hichain Logistics (SONY)",
+                        "A-1987-420-A",
+                        5400,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1336770002",
+                        "Hichain Logistics (SONY)",
+                        "A-1987-420-A",
+                        3600,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1333166002",
+                        "Hichain Logistics (SONY)",
+                        "A2231470C",
+                        9792,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1336204003",
+                        "Hichain Logistics (SONY)",
+                        "A5029975A",
+                        10800,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1335756003",
+                        "Hichain Logistics (SONY)",
+                        "A5042183A",
+                        3240,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1333166004",
+                        "Hichain Logistics (SONY)",
+                        "A5084004A",
+                        4896,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1333767004",
+                        "Hichain Logistics (SONY)",
+                        "A5084004A",
+                        2448,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "9121466001",
+                        "Hichain Logistics (SONY)",
+                        "A5084098A",
+                        2448,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1333166009",
+                        "Hichain Logistics (SONY)",
+                        "X50050341",
+                        5000,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1333570001",
+                        "Hichain Logistics (SONY)",
+                        "X50050341",
+                        5000,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1334344013",
+                        "Hichain Logistics (SONY)",
+                        "X50050341",
+                        7000,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1336557001",
+                        "Hichain Logistics (SONY)",
+                        "X-2592-905-1",
+                        450,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1336204006",
+                        "Hichain Logistics (SONY)",
+                        "X-2593-720-4",
+                        5000,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1336204007",
+                        "Hichain Logistics (SONY)",
+                        "X-2593-721-1",
+                        4080,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1336770009",
+                        "Hichain Logistics (SONY)",
+                        "X-2593-721-1",
+                        4080,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1334344012",
+                        "Hichain Logistics (SONY)",
+                        "X50032632",
+                        5000,
+                        0,
+                        "2026-08-07",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "26107-1",
+                        "NISSEI TECHNOLOGY CORP (Yokohama)",
+                        "A5053250A",
+                        10,
+                        0,
+                        "2026-07-24",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "26107-2",
+                        "NISSEI TECHNOLOGY CORP (Yokohama)",
+                        "A5018404A",
+                        4,
+                        0,
+                        "2026-07-24",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "26107-3",
+                        "NISSEI TECHNOLOGY CORP (Yokohama)",
+                        "A-2080-154-A",
+                        4,
+                        0,
+                        "2026-07-24",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "26107-4",
+                        "NISSEI TECHNOLOGY CORP (Yokohama)",
+                        "A5053250A",
+                        6,
+                        200,
+                        "2026-07-24",
+                        "Hoàn thành"
+            ],
+            [
+                        "1243332001",
+                        "SONY DIGITAL PRODUCTS (WUXI)",
+                        "A5084004A",
+                        4896,
+                        0,
+                        "2026-08-06",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "1244040003",
+                        "SONY DIGITAL PRODUCTS (WUXI)",
+                        "X50032632",
+                        5000,
+                        0,
+                        "2026-08-06",
+                        "Ch? xu?t kho"
+            ],
+            [
+                        "867820",
+                        "SONY ELECTRONICS OPERATIONS (CHINA)",
+                        "A5083511A",
+                        720,
+                        200,
+                        "2026-07-08",
+                        "Đang giao một phần"
+            ]
+]]
         cur.executemany(
             "INSERT INTO purchase_orders (po_number, customer_name, part_code, order_qty, shipped_qty, due_date, status, created_at) VALUES (?,?,?,?,?,?,?,?)",
             pos_seed
         )
 
-        lots_seed = [
-            ("LOT261128-01", "NS-CBL-101", 3000, 2200, 20, "KỆ-A01", "OK", "kho01", now),
-            ("LOT261129-02", "NS-HRN-205", 1600, 1600, 0, "KỆ-B04", "OK", "kho01", now),
-            ("LOT261130-03", "NS-CON-309", 4800, 4800, 50, "KỆ-C02", "HOLD", "kho01", now),
-            ("LOT261130-04", "NS-WIR-412", 2400, 1920, 15, "KỆ-A05", "OK", "kho01", now),
-        ]
+        lots_seed = [tuple(r) + (now,) for r in [
+            [
+                        "LOT260701-01",
+                        "102046711",
+                        5000,
+                        5000,
+                        0,
+                        "K?-A01",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260702-01",
+                        "13W4C-A124F4",
+                        9000,
+                        9000,
+                        0,
+                        "K?-A02",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260703-01",
+                        "101833611",
+                        35000,
+                        35000,
+                        0,
+                        "K?-A03",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260704-01",
+                        "A-1987-420-A",
+                        12000,
+                        12000,
+                        0,
+                        "K?-B01",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260705-01",
+                        "A2231470C",
+                        12000,
+                        12000,
+                        0,
+                        "K?-B02",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260706-01",
+                        "A5029975A",
+                        15000,
+                        15000,
+                        0,
+                        "K?-B03",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260707-01",
+                        "A5042183A",
+                        5000,
+                        5000,
+                        0,
+                        "K?-B04",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260708-01",
+                        "A5084004A",
+                        15000,
+                        15000,
+                        0,
+                        "K?-C01",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260709-01",
+                        "A5084098A",
+                        5000,
+                        5000,
+                        0,
+                        "K?-C02",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260710-01",
+                        "X50050341",
+                        20000,
+                        20000,
+                        0,
+                        "K?-C03",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260711-01",
+                        "X-2592-905-1",
+                        1800,
+                        1800,
+                        0,
+                        "K?-C04",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260712-01",
+                        "X-2593-720-4",
+                        8000,
+                        8000,
+                        0,
+                        "K?-D01",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260713-01",
+                        "X-2593-721-1",
+                        12240,
+                        12240,
+                        0,
+                        "K?-D02",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260714-01",
+                        "X50032632",
+                        12000,
+                        12000,
+                        0,
+                        "K?-D03",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260715-01",
+                        "A5053250A",
+                        900,
+                        700,
+                        0,
+                        "K?-E01",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260716-01",
+                        "A5018404A",
+                        720,
+                        720,
+                        0,
+                        "K?-E02",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260717-01",
+                        "A-2080-154-A",
+                        720,
+                        720,
+                        0,
+                        "K?-E03",
+                        "OK",
+                        "admin"
+            ],
+            [
+                        "LOT260718-01",
+                        "A5083511A",
+                        1440,
+                        1440,
+                        0,
+                        "K?-E04",
+                        "OK",
+                        "admin"
+            ]
+]]
         cur.executemany(
             "INSERT INTO inventory_lots (lot_no, part_code, qty_in, qty_available, qty_damaged, location, qc_status, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
             lots_seed
         )
 
-        tx_seed = [
-            ("PNK-261128-01", "IN", "LOT261128-01", "NS-CBL-101", 3000, "", "Nhập từ sản xuất", "Nhập thành phẩm ca 1", "kho01", now),
-            ("PXK-261129-01", "OUT", "LOT261128-01", "NS-CBL-101", 800, "PO-2026-8801", "FIFO (Nhập trước xuất trước)", "Xuất giao đợt 1", "kho01", now),
-            ("PNK-261129-02", "IN", "LOT261129-02", "NS-HRN-205", 1600, "", "Nhập từ sản xuất", "Đạt kiểm tra ngoại quan", "kho01", now),
-            ("PXK-261130-02", "OUT", "LOT261130-04", "NS-WIR-412", 480, "PO-2026-8804", "Chỉ định LOTNO", "Xuất mẫu kiểm định", "kho01", now),
-        ]
-        cur.executemany(
-            "INSERT INTO stock_transactions (tx_code, tx_type, lot_no, part_code, qty, po_number, export_mode, note, operator, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            tx_seed
-        )
-
-        labels_seed = [
-            ("BAG-261128-0001", "BAG", "LOT261128-01", "NS-CBL-101", 100, "Xanh dương", "ACTIVE", "kho01", now),
-            ("BOX-261128-0001", "BOX", "LOT261128-01", "NS-CBL-101", 1000, "Xanh dương", "ACTIVE", "kho01", now),
-            ("BAG-261129-0002", "BAG", "LOT261129-02", "NS-HRN-205", 50, "Xanh lá", "ACTIVE", "kho01", now),
-            ("BOX-261130-0003", "BOX", "LOT261130-03", "NS-CON-309", 2400, "Vàng", "ACTIVE", "kho01", now),
-        ]
-        cur.executemany(
-            "INSERT INTO labels (label_code, label_type, lot_no, part_code, qty, label_color, status, printed_by, printed_at) VALUES (?,?,?,?,?,?,?,?,?)",
-            labels_seed
-        )
-
-        deleted_seed = [
-            ("BAG-261127-0099", "BAG", "LOT261128-01", "NS-CBL-101", 100, "In nhầm số lượng trên tem bọc", "kho01", now),
-        ]
-        cur.executemany(
-            "INSERT INTO deleted_labels (label_code, label_type, lot_no, part_code, qty, delete_reason, deleted_by, deleted_at) VALUES (?,?,?,?,?,?,?,?)",
-            deleted_seed
-        )
-
-        damaged_seed = [
-            ("DMG-261129-01", "LOT261128-01", "NS-CBL-101", 20, 0, "Xước vỏ cách điện khi đóng thùng", "Chờ xử lý", "kho01", now),
-            ("DMG-261130-02", "LOT261130-03", "NS-CON-309", 50, 35, "Cong chân pin đầu nối - đang nắn & test lại", "Đang làm lại", "kho01", now),
-        ]
-        cur.executemany(
-            "INSERT INTO damaged_items (case_code, lot_no, part_code, qty_damaged, qty_reworked, defect_reason, status, reported_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
-            damaged_seed
-        )
-
-        # Seed 15 mẫu đo lực ban đầu
         base_time = datetime.now() - timedelta(seconds=150)
         for i in range(15):
             t_str = (base_time + timedelta(seconds=i * 10)).strftime("%Y-%m-%d %H:%M:%S")
