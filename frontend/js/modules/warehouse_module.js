@@ -57,7 +57,12 @@ const WarehouseModule = {
 
           <!-- Bảng chi tiết LOTNO -->
           <div class="bg-white p-4 md:p-6 rounded-xl border border-slate-200 shadow-sm">
-            <h3 class="text-base font-bold text-slate-800 mb-3">Danh sách tồn kho chi tiết theo LOTNO (${this.inventoryLots.length})</h3>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="text-base font-bold text-slate-800">Danh sách tồn kho chi tiết theo LOTNO (${this.inventoryLots.length})</h3>
+              <button type="button" onclick="WarehouseModule.exportInventoryCsv()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold">
+                Xuất Excel Tồn Kho
+              </button>
+            </div>
             <div id="inventoryLotsArea"></div>
           </div>
         </div>
@@ -283,8 +288,9 @@ const WarehouseModule = {
               <th>Số LOTNO</th>
               <th>Mã sản phẩm</th>
               <th>Số lượng</th>
-              <th>Người nhập</th>
+              <th>Chế độ xuất</th>
               <th>Thời gian</th>
+              <th>In phiếu</th>
             </tr>
           </thead>
           <tbody>
@@ -413,7 +419,12 @@ const WarehouseModule = {
         </div>
 
         <div class="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <h3 class="text-base font-bold text-slate-800 mb-3">Danh sách phiếu xuất hàng (${this.stockOutTxs.length})</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 class="text-base font-bold text-slate-800">Danh sách phiếu xuất hàng (${this.stockOutTxs.length})</h3>
+            <button type="button" onclick="WarehouseModule.exportStockOutCsv()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold">
+              Xuất Excel Phiếu Xuất
+            </button>
+          </div>
           <div id="stockOutHistoryArea"></div>
         </div>
       </div>
@@ -560,6 +571,11 @@ const WarehouseModule = {
                 <td>${t.po_number || '-'}</td>
                 <td class="text-xs">${t.export_mode}</td>
                 <td class="text-xs text-slate-500">${t.created_at}</td>
+                <td>
+                  <button type="button" onclick="WarehouseModule.printDeliveryNote('${t.tx_code}')" class="px-2.5 py-1 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded text-xs font-semibold whitespace-nowrap">
+                    In phiếu
+                  </button>
+                </td>
               </tr>
             `).join("") || `<tr><td colspan="6" class="text-center text-slate-400 py-4">Chưa có phiếu xuất hàng</td></tr>`}
           </tbody>
@@ -583,6 +599,120 @@ const WarehouseModule = {
         </div>
       ` : ""}
     `;
+  },
+
+  exportInventoryCsv() {
+    const today = new Date().toISOString().slice(0, 10);
+    const headers = ["Số LOTNO", "Mã sản phẩm", "Tên linh kiện", "Màu tem", "Tổng nhập", "Tồn khả dụng", "Hàng hỏng", "Vị trí kệ", "Trạng thái QC"];
+    const rows = (this.inventoryLots || []).map(l => [
+      l.lot_no, l.part_code, l.part_name || "", l.label_color || "",
+      l.qty_in, l.qty_available, l.qty_damaged, l.location, l.qc_status
+    ]);
+    exportCsvReport(`NISSEI_TonKho_${today}.csv`, headers, rows);
+  },
+
+  exportStockOutCsv() {
+    const today = new Date().toISOString().slice(0, 10);
+    const headers = ["Mã phiếu", "Số LOTNO", "Mã sản phẩm", "Số lượng xuất", "Đơn hàng PO", "Chế độ xuất", "Người xuất", "Ghi chú", "Thời gian"];
+    const rows = (this.stockOutTxs || []).map(t => [
+      t.tx_code, t.lot_no, t.part_code, t.qty, t.po_number || "",
+      t.export_mode, t.operator || "", t.note || "", t.created_at
+    ]);
+    exportCsvReport(`NISSEI_PhieuXuatKho_${today}.csv`, headers, rows);
+  },
+
+  async printDeliveryNote(txCode) {
+    const tx = (this.stockOutTxs || []).find(x => x.tx_code === txCode);
+    if (!tx) return;
+    const po = (this.stockOutOrders || []).find(o => o.po_number === tx.po_number) || {};
+    const lot = (this.stockOutValidLots || []).find(l => l.lot_no === tx.lot_no) || {};
+    let relatedLabels = [];
+    try {
+      const trace = await ApiClient.request(`/api/inventory/trace?q=${encodeURIComponent(tx.lot_no)}`);
+      relatedLabels = (trace.labels || []).filter(lb => lb.lot_no === tx.lot_no);
+    } catch {}
+
+    const win = window.open("", "_blank", "width=780,height=850");
+    if (!win) {
+      showToast("Vui lòng cho phép cửa sổ bật lên (Pop-up) để in phiếu!", true);
+      return;
+    }
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8" />
+        <title>Phiếu Xuất Kho - ${tx.tx_code}</title>
+        <script src="https://cdn.tailwindcss.com"></script>
+        <style>@media print { body { margin: 0; padding: 10mm; } }</style>
+      </head>
+      <body class="bg-white text-slate-900 p-6 font-sans">
+        <div class="border-2 border-slate-900 p-6 max-w-2xl mx-auto">
+          <div class="flex justify-between items-start border-b-2 border-slate-900 pb-3 mb-4">
+            <div>
+              <div class="text-sm font-extrabold uppercase">NISSEI TECHNOLOGY VIET NAM LTD</div>
+              <div class="text-xs text-slate-600">Finished Goods Warehouse & Quality Control System</div>
+            </div>
+            <div class="text-right">
+              <div class="text-base font-extrabold text-orange-700">PHIẾU XUẤT KHO / DELIVERY NOTE</div>
+              <div class="text-xs font-mono font-bold">Số phiếu: ${tx.tx_code}</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 text-xs mb-4 bg-slate-50 p-3 border border-slate-300">
+            <div><strong>Khách hàng:</strong> ${po.customer_name || "Xuất nội bộ / Chỉ định"}</div>
+            <div><strong>Đơn hàng (PO):</strong> ${tx.po_number || "-"}</div>
+            <div><strong>Chế độ xuất:</strong> ${tx.export_mode}</div>
+            <div><strong>Thời gian xuất:</strong> ${tx.created_at}</div>
+            <div class="col-span-2"><strong>Ghi chú giao hàng:</strong> ${tx.note || "Không có"}</div>
+          </div>
+
+          <table class="w-full border-collapse border border-slate-900 text-xs mb-4">
+            <thead>
+              <tr class="bg-slate-100">
+                <th class="border border-slate-900 px-2 py-1.5 text-left">Số LOTNO</th>
+                <th class="border border-slate-900 px-2 py-1.5 text-left">Mã sản phẩm</th>
+                <th class="border border-slate-900 px-2 py-1.5 text-left">Tên linh kiện</th>
+                <th class="border border-slate-900 px-2 py-1.5 text-right">Số lượng xuất</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="border border-slate-900 px-2 py-2 font-mono font-bold">${tx.lot_no}</td>
+                <td class="border border-slate-900 px-2 py-2 font-bold">${tx.part_code}</td>
+                <td class="border border-slate-900 px-2 py-2">${po.part_name || lot.part_name || "-"}</td>
+                <td class="border border-slate-900 px-2 py-2 text-right font-extrabold text-sm">${Number(tx.qty).toLocaleString()} PCS</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="text-xs mb-6">
+            <div class="font-bold mb-1">Tem bọc / Tem thùng đã phát hành cho lô ${tx.lot_no} (${relatedLabels.length} tem):</div>
+            <div class="border border-slate-300 p-2 bg-slate-50 font-mono text-[11px]">
+              ${relatedLabels.length ? relatedLabels.map(lb => `${lb.label_code} (${lb.label_type}: ${lb.qty} pcs)`).join(" | ") : "Chưa ghi nhận mã tem riêng trên hệ thống"}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-4 text-center text-xs pt-4 border-t border-slate-300">
+            <div>
+              <div class="font-bold">Người lập phiếu</div>
+              <div class="mt-10 font-semibold">${tx.operator || "NV Kho"}</div>
+            </div>
+            <div>
+              <div class="font-bold">Kiểm soát OQC</div>
+              <div class="mt-10 text-slate-400">(Ký & ghi rõ họ tên)</div>
+            </div>
+            <div>
+              <div class="font-bold">Người nhận hàng / Lái xe</div>
+              <div class="mt-10 text-slate-400">(Ký & ghi rõ họ tên)</div>
+            </div>
+          </div>
+        </div>
+        <script>setTimeout(() => window.print(), 450);</script>
+      </body>
+      </html>
+    `);
+    win.document.close();
   },
 
   async submitStockOut(e) {

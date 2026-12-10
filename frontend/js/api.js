@@ -58,3 +58,24 @@ function showToast(msg, isError = false) {
   el.classList.remove("hidden");
   setTimeout(() => el.classList.add("hidden"), 3200);
 }
+
+function exportCsvReport(filename, headers, rows) {
+  const esc = (v) => {
+    const s = v === null || v === undefined ? "" : String(v);
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+  const lines = [headers.map(esc).join(",")].concat(
+    rows.map(r => r.map(esc).join(","))
+  );
+  const bom = "\uFEFF";
+  const blob = new Blob([bom + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast("Đã xuất báo cáo Excel/CSV: " + filename);
+}

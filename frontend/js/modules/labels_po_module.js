@@ -258,6 +258,7 @@ const LabelsPoModule = {
     const parts = Array.isArray(partsRes) ? partsRes : [];
     this.cachedLabels = labels;
     this.cachedParts = parts;
+    this.cachedOrders = orders;
 
     const firstPart = parts[0] || null;
     const defaultBagQty = firstPart ? (firstPart.qty_per_bag || 100) : 100;
@@ -620,7 +621,12 @@ const LabelsPoModule = {
         </div>` : ""}
 
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <h3 class="text-base font-bold text-slate-800 mb-3">Danh sách Đơn hàng / PO & Tiến độ giao hàng</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 class="text-base font-bold text-slate-800">Danh sách Đơn hàng / PO & Tiến độ giao hàng (${orders.length})</h3>
+            <button type="button" onclick="LabelsPoModule.exportOrdersCsv()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold">
+              Xuất Excel PO
+            </button>
+          </div>
           <div class="table-responsive border border-slate-200 rounded-lg">
             <table>
               <thead>
@@ -664,6 +670,17 @@ const LabelsPoModule = {
         </div>
       </div>
     `;
+  },
+
+  exportOrdersCsv() {
+    const today = new Date().toISOString().slice(0, 10);
+    const headers = ["Số PO", "Khách hàng", "Mã sản phẩm", "Tên linh kiện", "SL Đặt", "Đã giao", "Còn lại", "Hạn giao", "Trạng thái"];
+    const rows = (this.cachedOrders || []).map(o => [
+      o.po_number, o.customer_name, o.part_code, o.part_name || "",
+      o.order_qty, o.shipped_qty, Math.max(0, o.order_qty - o.shipped_qty),
+      o.due_date, o.status
+    ]);
+    exportCsvReport(`NISSEI_DonHang_PO_${today}.csv`, headers, rows);
   },
 
   onPoPartChange() {
