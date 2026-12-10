@@ -92,28 +92,56 @@ const QcModule = {
   // Tab: Dữ liệu máy đo lực phá (Tự động cập nhật 10 giây/lần từ Backend Python)
   async renderForceMachine(container) {
     this.forceLimit = 10;
+    let lots = [];
+    try {
+      const inv = await ApiClient.request("/api/inventory/lots");
+      lots = Array.isArray(inv.lots) ? inv.lots : [];
+    } catch {}
+    this.qcLots = lots;
 
     container.innerHTML = `
       <div class="space-y-5">
-        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <span id="simStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
-              <h3 class="text-base font-bold text-slate-800">Giám sát Máy đo lực phá (PULL-TESTER-01)</h3>
-              <span id="simStatusBadge" class="badge bg-emerald-100 text-emerald-800">ĐANG CHẠY</span>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="simStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                <h3 class="text-base font-bold text-slate-800">Giám sát Máy đo lực phá (PULL-TESTER-01)</h3>
+                <span id="simStatusBadge" class="badge bg-emerald-100 text-emerald-800">ĐANG CHẠY</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-1">Chọn đúng số LOTNO đang kéo mẫu để đối chiếu dải lực chuẩn (N) và phê duyệt xuất kho.</p>
             </div>
-            <p class="text-xs text-slate-500 mt-1">Máy đo tự động gửi dữ liệu về SQLite mỗi <strong>10 giây/lần</strong>. Tự động đánh giá OK / NG theo Master.</p>
+            <div class="flex flex-wrap gap-2">
+              <button id="toggleSimBtn" type="button" onclick="QcModule.toggleForceSimulator()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold">
+                Tắt máy đo lực
+              </button>
+              <button type="button" onclick="QcModule.triggerInstantTest()" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-semibold">
+                Đo thử tức thì ngay
+              </button>
+              <button type="button" onclick="QcModule.exportForceCsv()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold">
+                Xuất Excel Đo Lực
+              </button>
+            </div>
           </div>
-          <div class="flex flex-wrap gap-2">
-            <button id="toggleSimBtn" type="button" onclick="QcModule.toggleForceSimulator()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold">
-              Tắt máy đo lực
-            </button>
-            <button type="button" onclick="QcModule.triggerInstantTest()" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-semibold">
-              Đo thử tức thì ngay
-            </button>
-            <button type="button" onclick="QcModule.refreshForceData()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold">
-              Làm mới dữ liệu
-            </button>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pt-3 border-t border-slate-200 items-end">
+            <div class="md:col-span-6">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Lô hàng (LOTNO) đang kiểm định trên máy</label>
+              <select id="qcActiveLotSelect" onchange="QcModule.applySimulatorLot()" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+                ${lots.map(l => `<option value="${l.lot_no}" data-part="${l.part_code}">${l.lot_no} | ${l.part_code} (${l.part_name || ''}) - Trạng thái: ${l.qc_status}</option>`).join("")}
+              </select>
+            </div>
+            <div class="md:col-span-6 flex flex-wrap gap-2">
+              <button type="button" onclick="QcModule.setSelectedLotQc('OK')" class="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold">
+                Duyệt ĐẠT (OK)
+              </button>
+              <button type="button" onclick="QcModule.setSelectedLotQc('HOLD')" class="flex-1 py-2 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold">
+                Tạm giữ (HOLD)
+              </button>
+              <button type="button" onclick="QcModule.setSelectedLotQc('NG')" class="flex-1 py-2 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold">
+                Khóa lỗi (NG)
+              </button>
+            </div>
           </div>
         </div>
 
@@ -156,6 +184,55 @@ const QcModule = {
         clearInterval(this.pollTimer);
       }
     }, 5000);
+  },
+
+  async applySimulatorLot() {
+    const sel = document.getElementById("qcActiveLotSelect");
+    if (!sel || !sel.value) return;
+    const opt = sel.options[sel.selectedIndex];
+    const partCode = opt ? (opt.getAttribute("data-part") || "") : "";
+    try {
+      const res = await ApiClient.request("/api/qc/force-simulator/config", {
+        method: "POST",
+        body: JSON.stringify({
+          running: true,
+          active_lot: sel.value,
+          active_part: partCode
+        })
+      });
+      showToast(`Đã chuyển máy đo sang lô ${sel.value} (${partCode})`);
+      if (res.simulator) this.updateSimulatorUI(Boolean(res.simulator.running));
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  async setSelectedLotQc(status) {
+    const sel = document.getElementById("qcActiveLotSelect");
+    if (!sel || !sel.value) return;
+    const lotNo = sel.value;
+    const note = prompt(`Nhập ghi chú kiểm định QC cho lô ${lotNo} (${status}):`, status === "OK" ? "Đạt lực kéo & ngoại quan" : "Cần kiểm tra lại mẫu");
+    if (note === null) return;
+    try {
+      const res = await ApiClient.request("/api/qc/lot-status", {
+        method: "POST",
+        body: JSON.stringify({ lot_no: lotNo, qc_status: status, note })
+      });
+      showToast(res.message);
+      this.renderForceMachine(document.getElementById("tabContent"));
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  },
+
+  exportForceCsv() {
+    const today = new Date().toISOString().slice(0, 10);
+    const headers = ["Thời gian đo", "Thiết bị", "Số LOTNO", "Mã sản phẩm", "Lực đo (N)", "Min (N)", "Max (N)", "Kết quả"];
+    const rows = (this.forceMeasurements || []).map(m => [
+      m.measured_at, m.machine_id, m.lot_no, m.part_code,
+      m.peak_force_n.toFixed(2), m.min_spec_n, m.max_spec_n, m.result
+    ]);
+    exportCsvReport(`NISSEI_KetQuaDoLuc_${today}.csv`, headers, rows);
   },
 
   loadMoreForce() {
@@ -267,6 +344,10 @@ const QcModule = {
       const data = await ApiClient.request("/api/qc/force-data?limit=100");
       if (data && data.simulator) {
         this.updateSimulatorUI(Boolean(data.simulator.running));
+        const sel = document.getElementById("qcActiveLotSelect");
+        if (sel && data.simulator.active_lot && Array.from(sel.options).some(o => o.value === data.simulator.active_lot)) {
+          sel.value = data.simulator.active_lot;
+        }
       }
 
       this.forceMeasurements = Array.isArray(data.measurements) ? data.measurements : [];

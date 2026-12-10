@@ -7,8 +7,8 @@ SIMULATOR_STATE = {
     "running": True,
     "interval_seconds": 10,
     "machine_id": "PULL-TESTER-01",
-    "active_lot": "LOT261128-01",
-    "active_part": "NS-CBL-101",
+    "active_lot": "LOT260701-01",
+    "active_part": "102046711",
     "ng_rate": 0.12  # 12% tỷ lệ giả lập vượt ngưỡng để QC dễ quan sát cảnh báo
 }
 
@@ -39,6 +39,10 @@ def generate_single_measurement():
     cur = conn.cursor()
     lot_no = SIMULATOR_STATE["active_lot"]
     part_code = SIMULATOR_STATE["active_part"]
+    lot_row = cur.execute("SELECT part_code FROM inventory_lots WHERE lot_no = ?", (lot_no,)).fetchone()
+    if lot_row and lot_row["part_code"]:
+        part_code = lot_row["part_code"]
+        SIMULATOR_STATE["active_part"] = part_code
 
     master = cur.execute(
         "SELECT min_force_n, max_force_n FROM packaging_master WHERE part_code = ?",

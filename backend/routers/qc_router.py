@@ -129,3 +129,28 @@ def download_sqlite_backup(admin=Depends(require_roles(["admin"]))):
     conn.commit()
     conn.close()
     return FileResponse(backup_path, filename=backup_name, media_type="application/octet-stream")
+
+class LotQcStatusReq(BaseModel):
+    lot_no: str
+    qc_status: str
+    note: str = ""
+
+@router.post("/lot-status")
+def update_lot_qc_status(req: LotQcStatusReq, user=Depends(require_roles(["admin", "qc"]))):
+    status_val = req.qc_status.strip().upper()
+    if status_val not in ("OK", "HOLD", "NG"):
+        raise HTTPException(status_code=400, detail="Trạng thái QC phải là OK, HOLD hoặc NG")
+    conn = get_db()
+    lot = conn.execute("SELECT * FROM inventory_lots WHERE lot_no = ?", (req.lot_no.strip(),)).fetchone()
+    if not lot:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy số LOTNO này")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute("UPDATE inventory_lots SET qc_status = ? WHERE lot_no = ?", (status_val, req.lot_no.strip()))
+    conn.execute(
+        "INSERT INTO system_logs (action, detail, actor, created_at) VALUES (?,?,?,?)",
+        ("KIỂM ĐỊNH QC", f"Chuyển trạng thái lô {req.lot_no.strip()} ({lot['part_code']}) sang {status_val}. Ghi chú: {req.note}", user["username"], now)
+    )
+    conn.commit()
+    conn.close()
+    return {"message": f"Đã cập nhật trạng thái QC lô {req.lot_no.strip()} thành {status_val}"}
