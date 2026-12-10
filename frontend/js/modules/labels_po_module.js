@@ -1,6 +1,7 @@
 const LabelsPoModule = {
   cachedParts: [],
   cachedLabels: [],
+  labelLimit: 15,
 
   // Trích xuất thông tin phụ từ trường notes (Form: ... | Model: ... | Tem bọc: ... | Tem thùng: ... | LOT: ...)
   parseMasterNotes(notes) {
@@ -258,7 +259,6 @@ const LabelsPoModule = {
     const parts = Array.isArray(partsRes) ? partsRes : [];
     this.cachedLabels = labels;
     this.cachedParts = parts;
-    this.cachedOrders = orders;
 
     const firstPart = parts[0] || null;
     const defaultBagQty = firstPart ? (firstPart.qty_per_bag || 100) : 100;
@@ -314,81 +314,106 @@ const LabelsPoModule = {
           </div>
         </div>
 
-        <div class="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-            <h3 class="text-base font-bold text-slate-800">Danh sách Tem bọc & Tem thùng đang lưu hành (${labels.length})</h3>
-            <span class="text-xs text-slate-500">Bấm <strong>Xem / In tem</strong> để xuất phiếu in đúng màu giấy quy định</span>
-          </div>
-          <div class="table-responsive border border-slate-200 rounded-lg">
-            <table>
-              <thead>
-                <tr>
-                  <th>Mã tem</th>
-                  <th>Loại</th>
-                  <th>Số LOTNO</th>
-                  <th>Mã hàng</th>
-                  <th>Số lượng</th>
-                  <th>Màu tem</th>
-                  <th>Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${labels.map(l => `
-                  <tr>
-                    <td class="font-mono text-xs font-bold text-blue-700">${l.label_code}</td>
-                    <td><span class="badge ${l.label_type === 'BOX' ? 'bg-purple-100 text-purple-800' : 'bg-sky-100 text-sky-800'}">${l.label_type === 'BOX' ? 'Tem thùng' : 'Tem bọc'}</span></td>
-                    <td class="font-semibold">${l.lot_no}</td>
-                    <td>
-                      <div class="font-semibold">${l.part_code}</div>
-                      <div class="text-[11px] text-slate-500">${l.part_name || ""}</div>
-                    </td>
-                    <td class="font-bold">${Number(l.qty).toLocaleString()} pcs</td>
-                    <td>
-                      <span class="badge border border-slate-300 text-slate-800" style="background:${l.color_hex || '#f8fafc'}">${l.label_color}</span>
-                    </td>
-                    <td>
-                      <div class="flex items-center gap-1.5">
-                        <button onclick="LabelsPoModule.openPrintModal(${l.id})" class="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded text-xs font-semibold hover:bg-blue-100">
-                          Xem / In tem
-                        </button>
-                        <button onclick="LabelsPoModule.deleteLabel(${l.id}, '${l.label_code}')" class="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded text-xs font-medium hover:bg-rose-100">
-                          Hủy tem
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                `).join("")}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Modal Xem trước & In tem chuẩn -->
-      <div id="labelPrintModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl">
-          <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-4">
-            <div>
-              <h4 class="text-base font-extrabold text-slate-800">Phiếu In Tem Thành Phẩm Chuẩn NISSEI</h4>
-              <p id="modalLabelSub" class="text-xs text-slate-500"></p>
-            </div>
-            <button type="button" onclick="LabelsPoModule.closePrintModal()" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold">Đóng</button>
-          </div>
-          <div id="modalLabelBody" class="py-2"></div>
-          <div class="mt-4 pt-3 border-t border-slate-200 flex justify-end gap-2">
-            <button type="button" onclick="LabelsPoModule.closePrintModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold">Đóng</button>
-            <button type="button" onclick="LabelsPoModule.executeWindowPrint('modalLabelBody')" class="px-5 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold shadow">
-              In tem ngay (Print)
-            </button>
-          </div>
-        </div>
+        <div id="labelsListPanel" class="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm"></div>
       </div>
     `;
-
+    this.labelLimit = 15;
+    this.renderLabelsTable();
     this.onLabelSpecChange();
   },
 
   // Tự động cập nhật số lượng chuẩn (pcs/bọc hoặc pcs/thùng) & bản xem trước khi đổi mã hàng hoặc loại tem
+  loadMoreLabels() {
+    this.labelLimit += 20;
+    this.renderLabelsTable();
+  },
+
+  collapseLabels() {
+    this.labelLimit = 15;
+    this.renderLabelsTable();
+  },
+
+  renderLabelsTable() {
+    const panel = document.getElementById("labelsListPanel");
+    if (!panel) return;
+    const labels = this.cachedLabels || [];
+    const visible = labels.slice(0, this.labelLimit);
+    const remain = Math.max(0, labels.length - visible.length);
+    const nextStep = Math.min(20, remain);
+
+    panel.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 class="text-base font-bold text-slate-800">Danh sách Tem bọc & Tem thùng đang lưu hành (${labels.length})</h3>
+        <span class="text-xs text-slate-500">Bấm <strong>Xem / In tem</strong> để xuất phiếu in đúng màu giấy quy định</span>
+      </div>
+      <div class="table-responsive border border-slate-200 rounded-lg">
+        <table class="w-full text-xs">
+          <thead>
+            <tr>
+              <th class="px-2.5 py-2">Mã tem</th>
+              <th class="px-2 py-2">Loại</th>
+              <th class="px-2 py-2">Số LOTNO</th>
+              <th class="px-2.5 py-2">Mã hàng</th>
+              <th class="px-2 py-2 text-right">SL</th>
+              <th class="px-2 py-2">Màu tem</th>
+              <th class="px-2.5 py-2 text-right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${visible.map(lb => `
+              <tr>
+                <td class="px-2.5 py-2 font-mono font-bold text-blue-700 whitespace-nowrap">${lb.label_code}</td>
+                <td class="px-2 py-2 whitespace-nowrap">
+                  <span class="badge ${lb.label_type === 'BOX' ? 'bg-purple-100 text-purple-800' : 'bg-sky-100 text-sky-800'}">
+                    ${lb.label_type === 'BOX' ? 'Tem thùng' : 'Tem bọc'}
+                  </span>
+                </td>
+                <td class="px-2 py-2 font-semibold whitespace-nowrap">${lb.lot_no}</td>
+                <td class="px-2.5 py-2">
+                  <div class="font-bold text-slate-800">${lb.part_code}</div>
+                  <div class="text-[11px] text-slate-500 leading-tight">${lb.part_name || ""}</div>
+                </td>
+                <td class="px-2 py-2 font-bold text-right whitespace-nowrap">${Number(lb.qty).toLocaleString()} pcs</td>
+                <td class="px-2 py-2">
+                  <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold text-white leading-tight" style="background:${lb.color_hex || '#64748b'}">
+                    ${lb.label_color || '-'}
+                  </span>
+                </td>
+                <td class="px-2.5 py-2 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center gap-1.5">
+                    <button type="button" onclick="LabelsPoModule.previewOrPrintLabel('${lb.label_code}')" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-[11px] font-semibold">
+                      Xem / In
+                    </button>
+                    <button type="button" onclick="LabelsPoModule.deleteLabel(${lb.id}, '${lb.label_code}')" class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded text-[11px] font-semibold">
+                      Xóa
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            `).join("") || `<tr><td colspan="7" class="text-center text-slate-400 py-4">Chưa có tem nào được phát hành</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+      ${labels.length > 15 ? `
+        <div class="mt-2.5 flex items-center justify-between text-xs text-slate-500">
+          <span>Đang hiển thị <strong>${visible.length}</strong> / ${labels.length} tem</span>
+          <div class="flex gap-2">
+            ${remain > 0 ? `
+              <button type="button" onclick="LabelsPoModule.loadMoreLabels()" class="px-3.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold rounded-lg border border-blue-200">
+                Xem thêm (+${nextStep} mục)
+              </button>
+            ` : ""}
+            ${this.labelLimit > 15 ? `
+              <button type="button" onclick="LabelsPoModule.collapseLabels()" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg">
+                Thu gọn
+              </button>
+            ` : ""}
+          </div>
+        </div>
+      ` : ""}
+    `;
+  },
+
   onLabelSpecChange() {
     const type = document.getElementById("lblType")?.value || "BAG";
     const partCode = document.getElementById("lblPart")?.value;
@@ -569,6 +594,7 @@ const LabelsPoModule = {
 
   // Tab: Đơn hàng / PO / Khách hàng (Tự động gợi ý khách hàng & bội số thùng khi chọn mã hàng)
   async renderOrders(container) {
+    this.cachedOrders = [];
     const user = ApiClient.getUser();
     const canAdd = user && (user.role === "admin" || user.role === "warehouse");
 

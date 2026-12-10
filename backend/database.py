@@ -860,5 +860,28 @@ def init_db():
             ("KHỞI TẠO HỆ THỐNG", "Khởi tạo CSDL SQLite NISSEI WMS & QC thành công", "SYSTEM", now)
         )
 
+
+    if cur.execute("SELECT COUNT(*) FROM labels").fetchone()[0] == 0:
+        seed_lots = cur.execute('''
+            SELECT l.lot_no, l.part_code, l.created_at, m.qty_per_bag, m.bags_per_box, m.label_color
+            FROM inventory_lots l
+            LEFT JOIN packaging_master m ON l.part_code = m.part_code
+            ORDER BY l.id ASC
+        ''').fetchall()
+        for i, sl in enumerate(seed_lots, start=1):
+            q_bag = int(sl["qty_per_bag"] or 100)
+            q_box = q_bag * int(sl["bags_per_box"] or 10)
+            c_lbl = sl["label_color"] or "Trắng tiêu chuẩn"
+            p_at = sl["created_at"] or "2026-12-01 08:00:00"
+            for lc, lt, lq in [
+                (f"BOX-{sl['part_code']}-{i:03d}", "BOX", q_box),
+                (f"BAG-{sl['part_code']}-{i:03d}-01", "BAG", q_bag),
+                (f"BAG-{sl['part_code']}-{i:03d}-02", "BAG", q_bag),
+            ]:
+                cur.execute(
+                    "INSERT INTO labels (label_code, label_type, lot_no, part_code, qty, label_color, status, printed_by, printed_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (lc, lt, sl["lot_no"], sl["part_code"], lq, c_lbl, "ACTIVE", "admin", p_at)
+                )
+
     conn.commit()
     conn.close()
