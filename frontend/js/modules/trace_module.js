@@ -17,6 +17,7 @@ const TraceModule = {
           <div class="flex flex-wrap gap-2 w-full md:w-auto">
             <input id="traceInput" type="text" placeholder="Nhập LOTNO, mã hàng, mã tem..."
               class="flex-1 md:w-64 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-blue-600" />
+            <button type="button" onclick="TraceModule.openCameraTrace()" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-bold whitespace-nowrap">Quét Camera QR</button>
             <button onclick="TraceModule.search()" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-sm font-medium whitespace-nowrap">
               Truy xuất
             </button>
@@ -32,6 +33,82 @@ const TraceModule = {
       if (e.key === "Enter") TraceModule.search();
     });
     await this.search();
+  },
+
+  
+  openCameraTrace() {
+    QrScannerModal.open("Qu\u00e9t m\u00e3 QR Th\u00f9ng / B\u1ecdc \u0111\u1ec3 Truy xu\u1ea5t 360\u00b0", (qr) => {
+      const inp = document.getElementById("traceInput");
+      if (inp) {
+        inp.value = qr;
+        this.search();
+      }
+    });
+  },
+
+  async lookupQrHierarchy(kw) {
+    const box = document.getElementById("qrPackageTraceCard");
+    if (!box) return;
+    if (!kw) { box.innerHTML = ""; return; }
+    const upper = kw.toUpperCase();
+    try {
+      if (upper.startsWith("CTN-") || upper.startsWith("BOX-")) {
+        const res = await ApiClient.request(`/api/trace/carton/${encodeURIComponent(kw)}`);
+        const c = res.carton;
+        const statusLabel = c.status === "OUTBOUND" ? "\u0110\u00c3 XU\u1ea4T KHO" : c.status === "IN_STOCK" ? "\u0110ANG T\u1ed2N TRONG KHO" : c.status;
+        box.innerHTML = `
+          <div class="p-4 rounded-xl bg-blue-50 border border-blue-200 space-y-2.5 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-mono font-extrabold text-sm text-blue-950">TH\u00d9NG (CARTON): ${c.qr_code}</span>
+              <span class="px-3 py-1 rounded-full font-extrabold ${c.status === 'OUTBOUND' ? 'bg-purple-700 text-white' : c.status === 'IN_STOCK' ? 'bg-emerald-700 text-white' : 'bg-amber-600 text-white'}">
+                Tr\u1ea1ng th\u00e1i: ${statusLabel}
+              </span>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2 bg-white p-2.5 rounded-lg border border-blue-100">
+              <div><span class="text-slate-500">M\u00e3 h\u00e0ng:</span><div class="font-bold">${c.part_code}</div></div>
+              <div><span class="text-slate-500">Lo\u1ea1i l\u00f4:</span><div class="font-bold">${c.lot_mode_computed}</div></div>
+              <div><span class="text-slate-500">T\u1ed5ng SL:</span><div class="font-bold">${c.total_quantity.toLocaleString()} pcs (${c.total_bags} b\u1ecdc)</div></div>
+              <div><span class="text-slate-500">V\u1ecb tr\u00ed k\u1ec7:</span><div class="font-bold">${c.location || "Ch\u01b0a nh\u1eadp kho"}</div></div>
+            </div>
+            <div><b>Danh s\u00e1ch b\u1ecdc (BAG) b\u00ean trong:</b> ${(c.bags || []).map(b => `<span class="inline-block px-2 py-0.5 mr-1 mt-1 bg-white border rounded font-mono">${b.qr_code} (LOT ${b.lot_no}: ${b.quantity} pcs - ${b.status})</span>`).join("")}</div>
+          </div>
+        `;
+        return;
+      }
+      if (upper.startsWith("BAG-")) {
+        const res = await ApiClient.request(`/api/trace/bag/${encodeURIComponent(kw)}`);
+        const b = res.bag;
+        const p = res.parent_carton;
+        box.innerHTML = `
+          <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-mono font-extrabold text-sm text-emerald-950">B\u1eccC (BAG): ${b.qr_code}</span>
+              <span class="px-3 py-1 rounded-full bg-emerald-700 text-white font-bold">Tr\u1ea1ng th\u00e1i b\u1ecdc: ${b.status}</span>
+            </div>
+            <div>M\u00e3 h\u00e0ng: <b>${b.part_code}</b> | LOTNO: <b class="text-blue-700">${b.lot_no}</b> | S\u1ed1 l\u01b0\u1ee3ng: <b>${b.quantity} pcs</b></div>
+            <div class="p-2.5 bg-white rounded-lg border border-emerald-200">
+              ${p ? `N\u1eb1m trong Th\u00f9ng: <b class="font-mono text-blue-700">${p.qr_code}</b> | Tr\u1ea1ng th\u00e1i th\u00f9ng: <b>${p.status}</b> | V\u1ecb tr\u00ed: <b>${p.location || "Ch\u01b0a nh\u1eadp kho"}</b>` : "<b>B\u1ecdc l\u1ebb ch\u01b0a \u0111\u01b0\u1ee3c \u0111\u00f3ng v\u00e0o th\u00f9ng n\u00e0o.</b>"}
+            </div>
+          </div>
+        `;
+        return;
+      }
+      // Th? tra c?u LOTNO trong h? th?ng ??ng g?i
+      const lotRes = await ApiClient.request(`/api/trace/lot/${encodeURIComponent(kw)}`).catch(() => null);
+      if (lotRes && lotRes.total_bags > 0) {
+        box.innerHTML = `
+          <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5 text-xs">
+            <div class="font-extrabold text-amber-950">Truy xu\u1ea5t \u0111\u00f3ng g\u00f3i LOTNO: ${lotRes.lot_no}</div>
+            <div>T\u1ed5ng s\u1ed1 b\u1ecdc: <b>${lotRes.total_bags} b\u1ecdc</b> | \u0110ang t\u1ed3n trong kho: <b>${lotRes.qty_in_stock_packages} pcs</b> | \u0110\u00e3 xu\u1ea5t kho: <b>${lotRes.qty_outbound_packages} pcs</b></div>
+            <div>Thu\u1ed9c c\u00e1c th\u00f9ng: ${(lotRes.cartons || []).map(x => `<span class="font-mono font-bold text-blue-700">${x.qr_code} (${x.status})</span>`).join(", ") || "Ch\u01b0a \u0111\u00f3ng th\u00f9ng"}</div>
+          </div>
+        `;
+      } else {
+        box.innerHTML = "";
+      }
+    } catch (err) {
+      box.innerHTML = `<div class="p-3 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs">${err.message}</div>`;
+    }
   },
 
   async search() {

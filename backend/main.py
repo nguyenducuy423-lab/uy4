@@ -29,6 +29,8 @@ app.add_middleware(
 
 # Gắn các Router chức năng chính
 app.include_router(users_router.router)
+from .routers import packages_router
+app.include_router(packages_router.router)
 app.include_router(inventory_router.router)
 app.include_router(labels_router.router)
 app.include_router(qc_router.router)

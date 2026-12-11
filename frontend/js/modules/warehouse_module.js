@@ -118,7 +118,7 @@ const WarehouseModule = {
                 <td><span class="badge whitespace-nowrap border border-slate-300" style="background:${l.color_hex || '#64748b'}; color:${['#ffffff','#f8fafc','#f1f5f9','#fef9c3','#dcfce7','#e0f2fe'].includes((l.color_hex||'').toLowerCase()) ? '#1e293b' : '#ffffff'}">${l.label_color || '-'}</span></td>
                 <td class="font-bold text-emerald-700">${l.qty_available.toLocaleString()} pcs</td>
                 <td class="text-rose-600 font-semibold">${l.qty_damaged}</td>
-                <td><span class="badge bg-slate-100 text-slate-700">${l.location}</span></td>
+                <td class="whitespace-nowrap"><span class="badge whitespace-nowrap bg-slate-100 text-slate-700">${l.location}</span></td>
                 <td><span class="badge ${l.qc_status === 'OK' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${l.qc_status}</span></td>
               </tr>
             `).join("") || `<tr><td colspan="8" class="text-center text-slate-400 py-4">Chưa có dữ liệu tồn kho</td></tr>`}
@@ -207,6 +207,7 @@ const WarehouseModule = {
       : `<option value="">-- Không có mã sản phẩm --</option>`;
 
     container.innerHTML = `
+      <div id="qrStockInMount" class="mb-5"></div>
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <h3 class="text-base font-bold text-slate-800 mb-4">Tạo phiếu nhập kho mới</h3>
@@ -363,6 +364,7 @@ const WarehouseModule = {
 
   // Tab: Quản lý xuất hàng & chế độ xuất
   // Tab: Quản lý xuất hàng & chế độ xuất (Lọc 2 chiều PO <-> LOTNO)
+    // N?p kh?i Nh?p kho QR sau khi render xong giao di?n ch?nh
   async renderStockOut(container) {
     const [txsRes, invData, ordersRes] = await Promise.all([
       ApiClient.request("/api/inventory/transactions?tx_type=OUT"),
@@ -375,6 +377,7 @@ const WarehouseModule = {
     this.stockOutOrders = Array.isArray(ordersRes) ? ordersRes : (ordersRes.items || ordersRes.data || []);
 
     container.innerHTML = `
+      <div id="qrStockOutMount" class="mb-5"></div>
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <h3 class="text-base font-bold text-slate-800 mb-4">Lập lệnh xuất hàng</h3>
@@ -839,4 +842,26 @@ const WarehouseModule = {
       showToast(err.message, true);
     }
   }
+
+  ,async mountQrPanels() {
+    try {
+      const inMount = document.getElementById("qrStockInMount");
+      if (inMount && typeof PackagesModule !== "undefined") {
+        const cartons = await ApiClient.request("/api/packages/list?package_type=CARTON").catch(() => []);
+        inMount.innerHTML = PackagesModule.renderInboundQrCard(cartons);
+      }
+      const outMount = document.getElementById("qrStockOutMount");
+      if (outMount && typeof PackagesModule !== "undefined") {
+        const [cartons, ordersRes] = await Promise.all([
+          ApiClient.request("/api/packages/list?package_type=CARTON").catch(() => []),
+          ApiClient.request("/api/orders").catch(() => ({ orders: [] }))
+        ]);
+        const orders = Array.isArray(ordersRes) ? ordersRes : (ordersRes.orders || []);
+        outMount.innerHTML = PackagesModule.renderOutboundQrCard(cartons, orders);
+      }
+    } catch (e) {
+      console.warn("QR Panel mount warning:", e);
+    }
+  }
+
 };

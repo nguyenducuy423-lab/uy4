@@ -666,7 +666,7 @@ def init_db():
                         5000,
                         5000,
                         0,
-                        "K?-A01",
+                        "KỆ-A01",
                         "OK",
                         "admin"
             ],
@@ -676,7 +676,7 @@ def init_db():
                         9000,
                         9000,
                         0,
-                        "K?-A02",
+                        "KỆ-A02",
                         "OK",
                         "admin"
             ],
@@ -686,7 +686,7 @@ def init_db():
                         35000,
                         35000,
                         0,
-                        "K?-A03",
+                        "KỆ-A03",
                         "OK",
                         "admin"
             ],
@@ -696,7 +696,7 @@ def init_db():
                         12000,
                         12000,
                         0,
-                        "K?-B01",
+                        "KỆ-B01",
                         "OK",
                         "admin"
             ],
@@ -706,7 +706,7 @@ def init_db():
                         12000,
                         12000,
                         0,
-                        "K?-B02",
+                        "KỆ-B02",
                         "OK",
                         "admin"
             ],
@@ -716,7 +716,7 @@ def init_db():
                         15000,
                         15000,
                         0,
-                        "K?-B03",
+                        "KỆ-B03",
                         "OK",
                         "admin"
             ],
@@ -726,7 +726,7 @@ def init_db():
                         5000,
                         5000,
                         0,
-                        "K?-B04",
+                        "KỆ-B04",
                         "OK",
                         "admin"
             ],
@@ -736,7 +736,7 @@ def init_db():
                         15000,
                         15000,
                         0,
-                        "K?-C01",
+                        "KỆ-C01",
                         "OK",
                         "admin"
             ],
@@ -746,7 +746,7 @@ def init_db():
                         5000,
                         5000,
                         0,
-                        "K?-C02",
+                        "KỆ-C02",
                         "OK",
                         "admin"
             ],
@@ -756,7 +756,7 @@ def init_db():
                         20000,
                         20000,
                         0,
-                        "K?-C03",
+                        "KỆ-C03",
                         "OK",
                         "admin"
             ],
@@ -766,7 +766,7 @@ def init_db():
                         1800,
                         1800,
                         0,
-                        "K?-C04",
+                        "KỆ-C04",
                         "OK",
                         "admin"
             ],
@@ -776,7 +776,7 @@ def init_db():
                         8000,
                         8000,
                         0,
-                        "K?-D01",
+                        "KỆ-D01",
                         "OK",
                         "admin"
             ],
@@ -786,7 +786,7 @@ def init_db():
                         12240,
                         12240,
                         0,
-                        "K?-D02",
+                        "KỆ-D02",
                         "OK",
                         "admin"
             ],
@@ -796,7 +796,7 @@ def init_db():
                         12000,
                         12000,
                         0,
-                        "K?-D03",
+                        "KỆ-D03",
                         "OK",
                         "admin"
             ],
@@ -806,7 +806,7 @@ def init_db():
                         900,
                         700,
                         0,
-                        "K?-E01",
+                        "KỆ-E01",
                         "OK",
                         "admin"
             ],
@@ -816,7 +816,7 @@ def init_db():
                         720,
                         720,
                         0,
-                        "K?-E02",
+                        "KỆ-E02",
                         "OK",
                         "admin"
             ],
@@ -826,7 +826,7 @@ def init_db():
                         720,
                         720,
                         0,
-                        "K?-E03",
+                        "KỆ-E03",
                         "OK",
                         "admin"
             ],
@@ -836,7 +836,7 @@ def init_db():
                         1440,
                         1440,
                         0,
-                        "K?-E04",
+                        "KỆ-E04",
                         "OK",
                         "admin"
             ]
@@ -883,5 +883,118 @@ def init_db():
                     (lc, lt, sl["lot_no"], sl["part_code"], lq, c_lbl, "ACTIVE", "admin", p_at)
                 )
 
+    ensure_multilevel_packaging_tables(conn)
     conn.commit()
     conn.close()
+
+
+def ensure_multilevel_packaging_tables(conn):
+    conn.executescript("""
+CREATE TABLE IF NOT EXISTS packages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    qr_code TEXT UNIQUE NOT NULL,
+    package_type TEXT NOT NULL CHECK(package_type IN ('CARTON', 'BAG')),
+    parent_id INTEGER NULL REFERENCES packages(id) ON DELETE RESTRICT,
+    part_code TEXT NOT NULL,
+    lot_no TEXT NULL,
+    quantity INTEGER NOT NULL DEFAULT 0,
+    lot_mode TEXT NOT NULL DEFAULT 'SINGLE_LOT' CHECK(lot_mode IN ('SINGLE_LOT', 'MIXED_LOT')),
+    mix_reason TEXT DEFAULT '',
+    approved_by TEXT DEFAULT '',
+    approved_at TEXT DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'DRAFT' CHECK(status IN (
+        'DRAFT', 'PACKING', 'PENDING_APPROVAL', 'READY', 'IN_STOCK', 'OUTBOUND', 'BLOCKED',
+        'CREATED', 'IN_CARTON', 'DAMAGED', 'REWORK'
+    )),
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK (
+        (package_type = 'CARTON' AND parent_id IS NULL)
+        OR
+        (package_type = 'BAG' AND lot_no IS NOT NULL AND TRIM(lot_no) != '' AND quantity > 0)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_packages_qr ON packages(qr_code);
+CREATE INDEX IF NOT EXISTS idx_packages_parent ON packages(parent_id);
+CREATE INDEX IF NOT EXISTS idx_packages_lot ON packages(lot_no);
+CREATE INDEX IF NOT EXISTS idx_packages_part ON packages(part_code);
+CREATE INDEX IF NOT EXISTS idx_packages_status ON packages(status);
+
+CREATE TRIGGER IF NOT EXISTS trg_packages_no_self_parent_ins
+BEFORE INSERT ON packages
+WHEN NEW.parent_id IS NOT NULL
+BEGIN
+    SELECT CASE
+        WHEN (SELECT package_type FROM packages WHERE id = NEW.parent_id) != 'CARTON'
+        THEN RAISE(ABORT, 'parent_id phai la mot CARTON hop le')
+    END;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_packages_no_self_parent_upd
+BEFORE UPDATE OF parent_id ON packages
+WHEN NEW.parent_id IS NOT NULL
+BEGIN
+    SELECT CASE
+        WHEN NEW.parent_id = NEW.id THEN RAISE(ABORT, 'Thung/boc khong the chua chinh no')
+        WHEN (SELECT package_type FROM packages WHERE id = NEW.parent_id) != 'CARTON'
+        THEN RAISE(ABORT, 'parent_id phai la mot CARTON hop le')
+    END;
+END;
+
+CREATE TABLE IF NOT EXISTS outbound_documents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_no TEXT UNIQUE NOT NULL,
+    po_number TEXT DEFAULT '',
+    customer_code TEXT DEFAULT '',
+    idempotency_key TEXT UNIQUE NULL,
+    status TEXT NOT NULL DEFAULT 'CONFIRMED' CHECK(status IN ('DRAFT', 'CONFIRMED', 'CANCELLED')),
+    created_by TEXT NOT NULL,
+    confirmed_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    confirmed_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS outbound_cartons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_id INTEGER NOT NULL REFERENCES outbound_documents(id) ON DELETE CASCADE,
+    carton_id INTEGER UNIQUE NOT NULL REFERENCES packages(id) ON DELETE RESTRICT,
+    total_quantity INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_outbound_cartons_doc ON outbound_cartons(document_id);
+
+CREATE TABLE IF NOT EXISTS package_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    transaction_type TEXT NOT NULL CHECK(transaction_type IN (
+        'CREATE_CARTON', 'CREATE_BAG', 'PACK_BAG', 'UNPACK_BAG',
+        'REQUEST_MIX_LOT', 'APPROVE_MIX_LOT', 'REJECT_MIX_LOT',
+        'INBOUND_CARTON', 'INBOUND_BAG_SCAN', 'OUTBOUND_CARTON',
+        'STATUS_CHANGE', 'REWORK_RETURN'
+    )),
+    package_id INTEGER NOT NULL REFERENCES packages(id) ON DELETE RESTRICT,
+    reference_no TEXT DEFAULT '',
+    from_status TEXT DEFAULT '',
+    to_status TEXT NOT NULL,
+    note TEXT DEFAULT '',
+    operator TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pkg_tx_pkg ON package_transactions(package_id);
+CREATE INDEX IF NOT EXISTS idx_pkg_tx_ref ON package_transactions(reference_no);
+
+CREATE TABLE IF NOT EXISTS package_transaction_details (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    transaction_id INTEGER NOT NULL REFERENCES package_transactions(id) ON DELETE CASCADE,
+    bag_id INTEGER NOT NULL,
+    bag_qr_snapshot TEXT NOT NULL,
+    part_code_snapshot TEXT NOT NULL,
+    lot_no_snapshot TEXT NOT NULL,
+    quantity_snapshot INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pkg_tx_det_tx ON package_transaction_details(transaction_id);
+CREATE INDEX IF NOT EXISTS idx_pkg_tx_det_lot ON package_transaction_details(lot_no_snapshot);
+""")
