@@ -17,7 +17,7 @@ const TraceModule = {
           <div class="flex flex-wrap gap-2 w-full md:w-auto">
             <input id="traceInput" type="text" placeholder="Nhập LOTNO, mã hàng, mã tem..."
               class="flex-1 md:w-64 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-blue-600" />
-            <button type="button" onclick="QrScannerModal.open('Quét mã QR', (qr) => { const inp = document.getElementById('traceInput'); if (inp) { inp.value = qr; TraceModule.search(); } })" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-bold whitespace-nowrap">Quét QR</button>
+            <button type="button" onclick="TraceModule.openQrScan()" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-bold whitespace-nowrap">Quét QR</button>
             <button onclick="TraceModule.search()" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-sm font-medium whitespace-nowrap">
               Truy xuất
             </button>
@@ -77,6 +77,179 @@ const TraceModule = {
       const msg = document.getElementById("directQrMsg");
       if (msg) msg.textContent = "Trình duyệt không hỗ trợ camera trực tiếp trên địa chỉ này. Hãy nhập mã ở ô bên dưới.";
     }
+  },
+
+  openQrScan() {
+    let m = document.getElementById("traceQrModalBox");
+    if (!m) {
+      m = document.createElement("div");
+      m.id = "traceQrModalBox";
+      m.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.78);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;";
+      document.body.appendChild(m);
+    }
+    m.style.display = "flex";
+    m.innerHTML = `
+      <div style="background:#fff;width:100%;max-width:440px;border-radius:16px;overflow:hidden;box-shadow:0 20px 45px rgba(0,0,0,0.4);">
+        <div style="background:#0f172a;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:14px;">Quét mã QR / Mã vạch</strong>
+          <button type="button" id="traceQrCloseBtn" style="background:#e11d48;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:bold;cursor:pointer;">Đóng</button>
+        </div>
+        <div style="padding:14px;display:flex;flex-direction:column;gap:10px;font-size:12px;">
+          <select id="traceQrCamSel" style="display:none;width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;"></select>
+          <div style="background:#020617;border-radius:10px;overflow:hidden;min-height:210px;display:flex;align-items:center;justify-content:center;">
+            <video id="traceQrVideo" playsinline autoplay muted style="width:100%;max-height:240px;object-fit:cover;"></video>
+          </div>
+          <div id="traceQrStatus" style="color:#334155;text-align:center;font-weight:600;">Đang khởi động camera...</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <label style="padding:8px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:8px;font-weight:700;text-align:center;cursor:pointer;">
+              Chọn ảnh QR
+              <input id="traceQrFile" type="file" accept="image/*" capture="environment" style="display:none;" />
+            </label>
+            <button type="button" id="traceQrFocusBtn" style="padding:8px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-radius:8px;font-weight:700;cursor:pointer;">Nhập mã tay</button>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <input id="traceQrManual" type="text" placeholder="Nhập hoặc dán mã (CTN-... / BAG-...)" style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;" />
+            <button type="button" id="traceQrGoBtn" style="background:#1d4ed8;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer;">Tra</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    let stream = null;
+    let timer = null;
+    const stopAll = () => {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    };
+    const applyCode = (raw) => {
+      const val = (raw || "").trim();
+      if (!val) return;
+      stopAll();
+      m.style.display = "none";
+      const inp = document.getElementById("traceInput");
+      if (inp) { inp.value = val; }
+      TraceModule.search();
+    };
+
+    document.getElementById("traceQrCloseBtn").onclick = () => { stopAll(); m.style.display = "none"; };
+    document.getElementById("traceQrFocusBtn").onclick = () => { const el = document.getElementById("traceQrManual"); if (el) el.focus(); };
+    document.getElementById("traceQrGoBtn").onclick = () => { const el = document.getElementById("traceQrManual"); applyCode(el ? el.value : ""); };
+    document.getElementById("traceQrManual").addEventListener("keyup", (e) => { if (e.key === "Enter") applyCode(e.target.value); });
+
+    const ensureJsQr = () => new Promise((resolve) => {
+      if (typeof window.jsQR === "function") return resolve(true);
+      const urls = [
+        "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js",
+        "https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"
+      ];
+      let i = 0;
+      const tryNext = () => {
+        if (i >= urls.length) return resolve(false);
+        const s = document.createElement("script");
+        s.src = urls[i++];
+        s.onload = () => resolve(typeof window.jsQR === "function");
+        s.onerror = tryNext;
+        document.head.appendChild(s);
+      };
+      tryNext();
+    });
+
+    const detector = ("BarcodeDetector" in window) ? (() => {
+      try { return new window.BarcodeDetector({ formats: ["qr_code", "code_128", "code_39", "data_matrix", "ean_13"] }); }
+      catch (_) { return null; }
+    })() : null;
+
+    const decodeCanvas = async (canvas, ctx) => {
+      if (typeof window.jsQR === "function") {
+        try {
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const hit = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+          if (hit && hit.data && hit.data.trim()) return hit.data.trim();
+        } catch (_) {}
+      }
+      if (detector) {
+        try {
+          const res = await detector.detect(canvas);
+          if (res && res.length > 0 && res[0].rawValue && res[0].rawValue.trim()) return res[0].rawValue.trim();
+        } catch (_) {}
+      }
+      return null;
+    };
+
+    document.getElementById("traceQrFile").onchange = async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const st = document.getElementById("traceQrStatus");
+      await ensureJsQr();
+      try {
+        const bmp = await createImageBitmap(f);
+        const c = document.createElement("canvas");
+        const sc = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+        c.width = Math.max(1, Math.round(bmp.width * sc));
+        c.height = Math.max(1, Math.round(bmp.height * sc));
+        const cx = c.getContext("2d", { willReadFrequently: true });
+        cx.drawImage(bmp, 0, 0, c.width, c.height);
+        const code = await decodeCanvas(c, cx);
+        if (code) return applyCode(code);
+      } catch (_) {}
+      if (st) st.textContent = "Chưa đọc được mã từ ảnh; hãy chụp rõ mã hoặc nhập mã tay.";
+    };
+
+    const startCam = async (devId) => {
+      stopAll();
+      const vid = document.getElementById("traceQrVideo");
+      const st = document.getElementById("traceQrStatus");
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !vid) {
+        if (st) st.textContent = "Trình duyệt không mở được camera trực tiếp; dùng 'Chọn ảnh QR' hoặc nhập mã tay.";
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: devId ? { deviceId: { exact: devId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        vid.srcObject = stream;
+        await vid.play();
+        const hasJs = await ensureJsQr();
+        if (st) st.textContent = "Camera đã bật (" + (hasJs ? "jsQR" : "Native") + ") — đưa mã vào khung hình...";
+        const c = document.createElement("canvas");
+        const cx = c.getContext("2d", { willReadFrequently: true });
+        let ticks = 0;
+        timer = setInterval(async () => {
+          if (!vid.videoWidth || !vid.videoHeight) return;
+          ticks += 1;
+          const sc = Math.min(1, 640 / Math.max(vid.videoWidth, vid.videoHeight));
+          c.width = Math.max(1, Math.round(vid.videoWidth * sc));
+          c.height = Math.max(1, Math.round(vid.videoHeight * sc));
+          cx.drawImage(vid, 0, 0, c.width, c.height);
+          const code = await decodeCanvas(c, cx);
+          if (code) return applyCode(code);
+          if (st && ticks % 5 === 0) st.textContent = "Đang quét mã... (" + ticks + " lượt)";
+        }, 300);
+      } catch (err) {
+        if (st) st.textContent = "Lỗi camera (" + (err.name || err.message) + "). Hãy dùng 'Chọn ảnh QR' hoặc nhập mã tay.";
+      }
+    };
+
+    (async () => {
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+          const pre = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }).catch(() => null);
+          if (pre) pre.getTracks().forEach(t => t.stop());
+          const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+          const sel = document.getElementById("traceQrCamSel");
+          if (cams.length > 1 && sel) {
+            sel.style.display = "block";
+            sel.innerHTML = cams.map((d, idx) => `<option value="${d.deviceId}">${d.label || "Camera #" + (idx + 1)}</option>`).join("");
+            const back = cams.find(d => /back|rear|environment/i.test(d.label || ""));
+            if (back) sel.value = back.deviceId;
+            sel.onchange = () => startCam(sel.value);
+            return startCam(sel.value);
+          }
+        }
+      } catch (_) {}
+      startCam(null);
+    })();
   },
 
   openCameraTrace() {
