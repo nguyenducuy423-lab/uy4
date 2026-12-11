@@ -207,7 +207,7 @@ const WarehouseModule = {
       : `<option value="">-- Không có mã sản phẩm --</option>`;
 
     container.innerHTML = `
-      <div id="qrStockInMount" class="mb-5"></div>
+      
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <h3 class="text-base font-bold text-slate-800 mb-4">Tạo phiếu nhập kho mới</h3>
@@ -296,8 +296,7 @@ const WarehouseModule = {
           </thead>
           <tbody>
             ${visibleTxs.map(t => `
-              <tr>
-                <td class="font-mono text-xs font-bold text-blue-700">${t.tx_code}</td>
+              <tr class="cursor-pointer hover:bg-blue-50/70" onclick="WarehouseModule.openTxPackagesModal(\'${t.tx_code}\')"><td class="font-mono text-xs font-bold text-blue-700 underline"><button type="button" onclick="event.stopPropagation(); WarehouseModule.openTxPackagesModal(\'${t.tx_code}\')" class="font-mono font-bold text-blue-700 underline hover:text-blue-900 cursor-pointer">${t.tx_code}</button></td>
                 <td class="font-semibold">${t.lot_no}</td>
                 <td>${t.part_code}</td>
                 <td class="font-bold text-emerald-700">+${Number(t.qty).toLocaleString()}</td>
@@ -377,7 +376,7 @@ const WarehouseModule = {
     this.stockOutOrders = Array.isArray(ordersRes) ? ordersRes : (ordersRes.items || ordersRes.data || []);
 
     container.innerHTML = `
-      <div id="qrStockOutMount" class="mb-5"></div>
+      
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <h3 class="text-base font-bold text-slate-800 mb-4">Lập lệnh xuất hàng</h3>
@@ -568,14 +567,14 @@ const WarehouseModule = {
           <tbody>
             ${visibleTxs.map(t => `
               <tr>
-                <td class="font-mono text-xs font-bold text-orange-700">${t.tx_code}</td>
+                <td class="font-mono text-xs font-bold text-orange-700"><button type="button" onclick="event.stopPropagation(); WarehouseModule.openTxPackagesModal(\'${t.tx_code}\')" class="font-mono font-bold text-blue-700 underline hover:text-blue-900 cursor-pointer">${t.tx_code}</button></td>
                 <td class="font-semibold">${t.lot_no}</td>
                 <td class="font-bold text-orange-700">-${Number(t.qty).toLocaleString()}</td>
                 <td>${t.po_number || '-'}</td>
                 <td class="text-xs">${t.export_mode}</td>
                 <td class="text-xs text-slate-500">${t.created_at}</td>
                 <td>
-                  <button type="button" onclick="WarehouseModule.printDeliveryNote('${t.tx_code}')" class="px-2.5 py-1 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded text-xs font-semibold whitespace-nowrap">
+                  <button type="button" onclick="event.stopPropagation(); WarehouseModule.printDeliveryNote('${t.tx_code}')" class="px-2.5 py-1 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded text-xs font-semibold whitespace-nowrap">
                     In phiếu
                   </button>
                 </td>
@@ -863,5 +862,106 @@ const WarehouseModule = {
       console.warn("QR Panel mount warning:", e);
     }
   }
+  ,async openTxPackagesModal(txCode) {
+    try {
+      const data = await ApiClient.request(`/api/inventory/tx-packages/${encodeURIComponent(txCode)}`);
+      const tx = data.transaction;
+      const cartons = data.cartons || [];
+      if (typeof LabelsPoModule !== "undefined" && (!LabelsPoModule.cachedParts || LabelsPoModule.cachedParts.length === 0)) {
+        LabelsPoModule.cachedParts = await ApiClient.getPackagingParts().catch(() => []);
+      }
 
+      let modal = document.getElementById("txPackagesModal");
+      if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "txPackagesModal";
+        modal.className = "fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4";
+        document.body.appendChild(modal);
+      }
+      modal.classList.remove("hidden");
+
+      const buildLabelCard = (labelCode, labelType, lotNo, partCode, qty, createdAt) => {
+        if (typeof LabelsPoModule !== "undefined" && LabelsPoModule.buildStandardLabelHtml) {
+          return LabelsPoModule.buildStandardLabelHtml({
+            label_code: labelCode,
+            label_type: labelType,
+            lot_no: lotNo,
+            part_code: partCode,
+            qty: qty,
+            printed_at: createdAt
+          });
+        }
+        const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(labelCode)}`;
+        return `<div class="p-3 border rounded bg-white text-center"><img src="${qrImg}" class="mx-auto"/><div class="font-mono font-bold text-xs mt-1">${labelCode}</div></div>`;
+      };
+
+      const cardsHtml = `<div id="txPrintableLabelsArea" class="space-y-6">
+        ${cartons.map((c, idx) => `
+          <div class="p-4 rounded-2xl border-2 border-slate-300 bg-slate-100/90 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 pb-2">
+              <span class="font-extrabold text-sm text-slate-900">THÙNG #${idx + 1}: <span class="font-mono text-blue-700">${c.carton_qr}</span> (${Number(c.total_qty).toLocaleString()} pcs • ${(c.bags || []).length} bọc)</span>
+              <span class="badge bg-emerald-100 text-emerald-800">${c.carton_status}</span>
+            </div>
+            <div>
+              <div class="text-xs font-bold text-slate-700 mb-2">1. Tem chuẩn Thùng (CARTON BOX) kèm mã QR của thùng:</div>
+              ${buildLabelCard(c.carton_qr, "BOX", tx.lot_no, c.part_code, c.total_qty, tx.created_at)}
+            </div>
+            <div>
+              <div class="text-xs font-bold text-slate-700 mb-2">2. Danh sách Tem chuẩn các Bọc (INNER BAG) bên trong thùng (${(c.bags || []).length} bọc):</div>
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                ${(c.bags || []).map(b => `
+                  <div>${buildLabelCard(b.bag_qr, "BAG", b.lot_no || tx.lot_no, c.part_code, b.quantity, tx.created_at)}</div>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+        `).join("")}
+      </div>`;
+
+      modal.innerHTML = `
+        <div class="bg-white w-full max-w-5xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+          <div class="p-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-mono font-bold text-sm">Tem chuẩn &amp; QR Thùng / Bọc — Phiếu ${tx.tx_code} (${tx.tx_type === 'IN' ? 'NHẬP KHO' : 'XUẤT KHO'})</div>
+              <div class="text-xs text-slate-300">LOTNO: <b>${tx.lot_no}</b> | Mã hàng: <b>${tx.part_code}</b> | Tổng SL: <b>${Number(tx.qty).toLocaleString()} pcs</b></div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="WarehouseModule.printTxStandardLabels()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold">
+                In toàn bộ tem phiếu này
+              </button>
+              <button type="button" onclick="document.getElementById('txPackagesModal').classList.add('hidden')" class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold">
+                Đóng
+              </button>
+            </div>
+          </div>
+          <div class="p-4 overflow-y-auto bg-slate-50">
+            ${cardsHtml}
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  ,printTxStandardLabels() {
+    const area = document.getElementById("txPrintableLabelsArea");
+    if (!area) return;
+    const win = window.open("", "_blank", "width=900,height=700");
+    if (!win) return;
+    win.document.write(`
+      <html>
+        <head>
+          <title>In Tem Chuẩn Theo Phiếu Kho</title>
+          <script src="https://cdn.tailwindcss.com"></script>
+          <style>@media print { .no-print { display:none; } body { background: #fff; } }</style>
+        </head>
+        <body class="p-4 space-y-4">
+          ${area.innerHTML}
+          <script>setTimeout(() => window.print(), 700);</script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  }
 };

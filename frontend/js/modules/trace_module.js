@@ -17,7 +17,7 @@ const TraceModule = {
           <div class="flex flex-wrap gap-2 w-full md:w-auto">
             <input id="traceInput" type="text" placeholder="Nhập LOTNO, mã hàng, mã tem..."
               class="flex-1 md:w-64 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-blue-600" />
-            <button type="button" onclick="TraceModule.openCameraTrace()" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-bold whitespace-nowrap">Quét Camera QR</button>
+            <button type="button" onclick="TraceModule.openDirectQrModal()" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-bold whitespace-nowrap">Quét QR</button>
             <button onclick="TraceModule.search()" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-sm font-medium whitespace-nowrap">
               Truy xuất
             </button>
@@ -36,6 +36,49 @@ const TraceModule = {
   },
 
   
+  openDirectQrModal() {
+    let m = document.getElementById("directTraceQrModal");
+    if (!m) {
+      m = document.createElement("div");
+      m.id = "directTraceQrModal";
+      m.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.75);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;";
+      document.body.appendChild(m);
+    }
+    m.style.display = "flex";
+    m.innerHTML = `
+      <div style="background:#fff;width:100%;max-width:420px;border-radius:16px;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,0.35);">
+        <div style="background:#0f172a;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:14px;">Quét QR / Nhập mã truy xuất</strong>
+          <button type="button" onclick="document.getElementById('directTraceQrModal').style.display='none'" style="background:#e11d48;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:bold;cursor:pointer;">Đóng</button>
+        </div>
+        <div style="padding:16px;display:flex;flex-direction:column;gap:12px;font-size:13px;">
+          <video id="directQrVideo" playsinline autoplay muted style="width:100%;max-height:220px;background:#020617;border-radius:10px;object-fit:cover;"></video>
+          <div id="directQrMsg" style="color:#475569;text-align:center;">Đang thử kết nối camera...</div>
+          <div style="display:flex;gap:8px;">
+            <input id="directQrCodeInput" type="text" placeholder="Nhập hoặc dán mã QR (CTN-... / BAG-...)" style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;" />
+            <button type="button" onclick="const v=document.getElementById('directQrCodeInput').value.trim(); if(v){document.getElementById('directTraceQrModal').style.display='none'; const t=document.getElementById('traceInput'); if(t){t.value=v; TraceModule.search();}}" style="background:#1d4ed8;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:bold;cursor:pointer;">Tra</button>
+          </div>
+        </div>
+      </div>
+    `;
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
+        .then(stream => {
+          const vid = document.getElementById("directQrVideo");
+          const msg = document.getElementById("directQrMsg");
+          if (vid) { vid.srcObject = stream; vid.play(); }
+          if (msg) msg.textContent = "Camera đã bật. Đưa mã QR vào khung hình hoặc nhập mã bên dưới.";
+        })
+        .catch(err => {
+          const msg = document.getElementById("directQrMsg");
+          if (msg) msg.textContent = "Không mở được camera (" + (err.name || err.message) + "). Hãy nhập mã ở ô bên dưới.";
+        });
+    } else {
+      const msg = document.getElementById("directQrMsg");
+      if (msg) msg.textContent = "Trình duyệt không hỗ trợ camera trực tiếp trên địa chỉ này. Hãy nhập mã ở ô bên dưới.";
+    }
+  },
+
   openCameraTrace() {
     QrScannerModal.open("Qu\u00e9t m\u00e3 QR Th\u00f9ng / B\u1ecdc \u0111\u1ec3 Truy xu\u1ea5t 360\u00b0", (qr) => {
       const inp = document.getElementById("traceInput");

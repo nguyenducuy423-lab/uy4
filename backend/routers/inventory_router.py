@@ -120,6 +120,161 @@ def get_transactions(tx_type: str = "", user=Depends(require_roles(["admin", "wa
 
 
 
+
+def _auto_generate_packages_for_stock_in(conn, tx_code: str, lot_no: str, part_code: str, total_qty: int, location: str, operator: str, now: str):
+    master = conn.execute(
+        "SELECT part_name, customer_code, qty_per_bag, bags_per_box, label_color, color_hex FROM packaging_master WHERE TRIM(part_code) = ?",
+        (part_code.strip(),)
+    ).fetchone()
+    qty_per_bag = int(master["qty_per_bag"] or 100) if master else 100
+    bags_per_box = int(master["bags_per_box"] or 1) if master else 1
+    if qty_per_bag <= 0:
+        qty_per_bag = 100
+    if bags_per_box <= 0:
+        bags_per_box = 1
+
+    # Chia t?ng s? l??ng nh?p th?nh c?c b?c (BAG)
+    bag_qtys = []
+    rem = int(total_qty)
+    while rem > 0:
+        q = min(qty_per_bag, rem)
+        bag_qtys.append(q)
+        rem -= q
+
+    # Gom c?c b?c th?nh t?ng th?ng (CARTON) theo bags_per_box
+    carton_chunks = [bag_qtys[i:i + bags_per_box] for i in range(0, len(bag_qtys), bags_per_box)]
+    ts_short = datetime.now().strftime("%y%m%d%H%M%S")
+    created_cartons = []
+
+    for c_idx, chunk in enumerate(carton_chunks, start=1):
+        ctn_qty = sum(chunk)
+        ctn_qr = f"CTN-{part_code.strip()}-{ts_short}-{c_idx:02d}-{random.randint(10,99)}"
+        cur_ctn = conn.execute(
+            """INSERT INTO packages (
+                qr_code, package_type, parent_id, part_code, lot_no, lot_mode,
+                quantity, status, location, created_by, created_at, updated_at
+            ) VALUES (?, 'CARTON', NULL, ?, ?, 'SINGLE_LOT', ?, 'IN_STOCK', ?, ?, ?, ?)""",
+            (ctn_qr, part_code.strip(), lot_no.strip(), ctn_qty, location, operator, now, now)
+        )
+        ctn_id = cur_ctn.lastrowid
+
+        # Ghi l?ch s? giao d?ch IN cho th?ng g?n ??ng m? phi?u PNK
+        cur_ptx = conn.execute(
+            """INSERT INTO package_transactions (tx_code, tx_type, carton_id, carton_qr, part_code, total_qty, status, operator, created_at)
+               VALUES (?, 'IN', ?, ?, ?, ?, 'COMPLETED', ?, ?)""",
+            (tx_code, ctn_id, ctn_qr, part_code.strip(), ctn_qty, operator, now)
+        )
+        ptx_id = cur_ptx.lastrowid
+
+        # T? ??ng t?o Tem th?ng (BOX) trong b?ng labels g?n k?m m? QR th?ng
+        conn.execute(
+            """INSERT INTO labels (label_code, label_type, lot_no, part_code, qty, printed_by, printed_at)
+               VALUES (?, 'BOX', ?, ?, ?, ?, ?)""",
+            (ctn_qr, lot_no.strip(), part_code.strip(), ctn_qty, operator, now)
+        )
+
+        bag_list = []
+        for b_idx, b_qty in enumerate(chunk, start=1):
+            bag_qr = f"BAG-{part_code.strip()}-{ts_short}-{c_idx:02d}{b_idx:02d}-{random.randint(10,99)}"
+            cur_bag = conn.execute(
+                """INSERT INTO packages (
+                    qr_code, package_type, parent_id, part_code, lot_no, lot_mode,
+                    quantity, status, location, created_by, created_at, updated_at
+                ) VALUES (?, 'BAG', ?, ?, ?, 'SINGLE_LOT', ?, 'IN_STOCK', ?, ?, ?, ?)""",
+                (bag_qr, ctn_id, part_code.strip(), lot_no.strip(), b_qty, location, operator, now, now)
+            )
+            bag_id = cur_bag.lastrowid
+            conn.execute(
+                """INSERT INTO package_transaction_details (package_tx_id, bag_id, bag_qr, lot_no, quantity)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (ptx_id, bag_id, bag_qr, lot_no.strip(), b_qty)
+            )
+            # T? ??ng t?o Tem b?c (BAG) trong b?ng labels g?n k?m m? QR b?c
+            conn.execute(
+                """INSERT INTO labels (label_code, label_type, lot_no, part_code, qty, printed_by, printed_at)
+                   VALUES (?, 'BAG', ?, ?, ?, ?, ?)""",
+                (bag_qr, lot_no.strip(), part_code.strip(), b_qty, operator, now)
+            )
+            bag_list.append({"qr_code": bag_qr, "quantity": b_qty})
+
+        created_cartons.append({"carton_qr": ctn_qr, "quantity": ctn_qty, "bags": bag_list})
+    return created_cartons
+
+
+def _auto_assign_packages_for_stock_out(conn, tx_code: str, lot_no: str, part_code: str, out_qty: int, po_number: str, operator: str, now: str):
+    # T?m c?c b?c IN_STOCK thu?c lot_no n?y theo th? t? FIFO
+    bags = conn.execute(
+        """SELECT b.id AS bag_id, b.qr_code AS bag_qr, b.quantity, b.parent_id,
+                  c.qr_code AS carton_qr
+           FROM packages b
+           LEFT JOIN packages c ON b.parent_id = c.id
+           WHERE b.package_type = 'BAG' AND b.status = 'IN_STOCK' AND TRIM(b.lot_no) = ?
+           ORDER BY b.id ASC""",
+        (lot_no.strip(),)
+    ).fetchall()
+
+    rem = int(out_qty)
+    selected_by_carton = {}
+    affected_carton_ids = set()
+
+    for b in bags:
+        if rem <= 0:
+            break
+        b_qty = int(b["quantity"])
+        if b_qty <= rem:
+            conn.execute("UPDATE packages SET status = 'OUTBOUND', updated_at = ? WHERE id = ?", (now, b["bag_id"]))
+            rem -= b_qty
+            cid = b["parent_id"] or 0
+            cqr = b["carton_qr"] or f"CTN-LE-{lot_no.strip()}"
+            selected_by_carton.setdefault((cid, cqr), []).append({
+                "bag_id": b["bag_id"], "bag_qr": b["bag_qr"], "quantity": b_qty
+            })
+            if cid:
+                affected_carton_ids.add(cid)
+        else:
+            # T?ch b?c l? n?u xu?t m?t ph?n c?a b?c
+            remain_in_bag = b_qty - rem
+            conn.execute("UPDATE packages SET quantity = ?, updated_at = ? WHERE id = ?", (remain_in_bag, now, b["bag_id"]))
+            split_qr = f"{b['bag_qr']}-OUT{random.randint(10,99)}"
+            cur_sp = conn.execute(
+                """INSERT INTO packages (qr_code, package_type, parent_id, part_code, lot_no, lot_mode, quantity, status, location, created_by, created_at, updated_at)
+                   VALUES (?, 'BAG', ?, ?, ?, 'SINGLE_LOT', ?, 'OUTBOUND', '', ?, ?, ?)""",
+                (split_qr, b["parent_id"], part_code.strip(), lot_no.strip(), rem, operator, now, now)
+            )
+            cid = b["parent_id"] or 0
+            cqr = b["carton_qr"] or f"CTN-LE-{lot_no.strip()}"
+            selected_by_carton.setdefault((cid, cqr), []).append({
+                "bag_id": cur_sp.lastrowid, "bag_qr": split_qr, "quantity": rem
+            })
+            if cid:
+                affected_carton_ids.add(cid)
+            rem = 0
+
+    # C?p nh?t tr?ng th?i th?ng n?u to?n b? b?c b?n trong ?? xu?t
+    for cid in affected_carton_ids:
+        still_in = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM packages WHERE parent_id = ? AND package_type = 'BAG' AND status = 'IN_STOCK'",
+            (cid,)
+        ).fetchone()["cnt"]
+        if still_in == 0:
+            conn.execute("UPDATE packages SET status = 'OUTBOUND', updated_at = ? WHERE id = ?", (now, cid))
+
+    # Ghi l?ch s? giao d?ch OUT g?n ??ng m? phi?u PXK
+    for (cid, cqr), blist in selected_by_carton.items():
+        c_out_qty = sum(x["quantity"] for x in blist)
+        cur_ptx = conn.execute(
+            """INSERT INTO package_transactions (tx_code, tx_type, carton_id, carton_qr, part_code, total_qty, status, operator, created_at)
+               VALUES (?, 'OUT', ?, ?, ?, ?, 'COMPLETED', ?, ?)""",
+            (tx_code, cid if cid else None, cqr, part_code.strip(), c_out_qty, operator, now)
+        )
+        ptx_id = cur_ptx.lastrowid
+        for item in blist:
+            conn.execute(
+                """INSERT INTO package_transaction_details (package_tx_id, bag_id, bag_qr, lot_no, quantity)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (ptx_id, item["bag_id"], item["bag_qr"], lot_no.strip(), item["quantity"])
+            )
+
 @router.post("/stock-in")
 def create_stock_in(req: StockInReq, user=Depends(require_roles(["admin", "warehouse"]))):
     if req.qty <= 0:
@@ -303,3 +458,87 @@ def rework_return(req: ReworkReturnReq, user=Depends(require_roles(["admin", "wa
     conn.close()
     return {"message": f"Đã nhập lại kho {req.qty_reworked} pcs đạt chuẩn sau khi làm lại!"}
 
+@router.get("/tx-packages/{tx_code}")
+def get_transaction_packages(tx_code: str, user=Depends(require_roles(["admin", "warehouse", "qc"]))):
+    conn = get_db()
+    try:
+        tx = conn.execute("SELECT * FROM stock_transactions WHERE TRIM(tx_code) = ?", (tx_code.strip(),)).fetchone()
+        if not tx:
+            raise HTTPException(status_code=404, detail=f"Kh?ng t?m th?y phi?u {tx_code}")
+        tx_d = dict(tx)
+
+        has_ptx = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='package_transactions'"
+        ).fetchone()
+
+        cartons = []
+        if has_ptx:
+            ptxs = conn.execute(
+                "SELECT * FROM package_transactions WHERE TRIM(tx_code) = ? ORDER BY id ASC",
+                (tx_code.strip(),)
+            ).fetchall()
+            for p in ptxs:
+                pd = dict(p)
+                cqr = pd.get("carton_qr") or ""
+                dets = conn.execute(
+                    "SELECT * FROM package_transaction_details WHERE package_tx_id = ? ORDER BY id ASC",
+                    (pd["id"],)
+                ).fetchall()
+                bags = []
+                for d in dets:
+                    dd = dict(d)
+                    bags.append({
+                        "bag_qr": dd.get("bag_qr") or "",
+                        "lot_no": dd.get("lot_no") or tx_d.get("lot_no") or "",
+                        "quantity": int(dd.get("quantity") or 0),
+                        "current_status": "IN_STOCK" if tx_d.get("tx_type") == "IN" else "OUTBOUND",
+                    })
+                cartons.append({
+                    "carton_qr": cqr,
+                    "part_code": pd.get("part_code") or tx_d.get("part_code") or "",
+                    "total_qty": int(pd.get("total_qty") or tx_d.get("qty") or 0),
+                    "carton_status": "IN_STOCK" if tx_d.get("tx_type") == "IN" else "OUTBOUND",
+                    "location": "",
+                    "bags": bags,
+                })
+
+        if not cartons:
+            part_c = str(tx_d.get("part_code") or "").strip()
+            master = conn.execute(
+                "SELECT qty_per_bag, bags_per_box FROM packaging_master WHERE TRIM(part_code) = ?",
+                (part_c,)
+            ).fetchone()
+            q_bag = int(master["qty_per_bag"] or 100) if master and master["qty_per_bag"] else 100
+            b_box = int(master["bags_per_box"] or 1) if master and master["bags_per_box"] else 1
+
+            bag_qtys = []
+            rem = int(tx_d.get("qty") or 0)
+            while rem > 0:
+                q = min(q_bag, rem)
+                bag_qtys.append(q)
+                rem -= q
+
+            chunks = [bag_qtys[i:i + b_box] for i in range(0, len(bag_qtys), b_box)]
+            for c_idx, ch in enumerate(chunks, start=1):
+                cqr = f"CTN-{part_c}-{tx_d['tx_code']}-{c_idx:02d}"
+                blist = [
+                    {
+                        "bag_qr": f"BAG-{part_c}-{tx_d['tx_code']}-{c_idx:02d}{b_idx:02d}",
+                        "lot_no": str(tx_d.get("lot_no") or ""),
+                        "quantity": bq,
+                        "current_status": "IN_STOCK" if tx_d.get("tx_type") == "IN" else "OUTBOUND",
+                    }
+                    for b_idx, bq in enumerate(ch, start=1)
+                ]
+                cartons.append({
+                    "carton_qr": cqr,
+                    "part_code": part_c,
+                    "total_qty": sum(ch),
+                    "carton_status": "IN_STOCK" if tx_d.get("tx_type") == "IN" else "OUTBOUND",
+                    "location": "",
+                    "bags": blist,
+                })
+
+        return {"transaction": tx_d, "cartons": cartons}
+    finally:
+        conn.close()

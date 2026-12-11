@@ -39,24 +39,30 @@ const LabelsPoModule = {
   buildBarcodeSvg(codeText, width = 220, height = 38) {
     const str = String(codeText || "NISSEI-WMS");
     let bars = "";
-    let x = 4;
+    let x = 0;
+    let totalBarW = 0;
     for (let i = 0; i < str.length; i++) {
       const ch = str.charCodeAt(i);
       const w1 = (ch % 3) + 1;
       const g1 = ((ch >> 2) % 2) + 1;
       const w2 = ((ch >> 4) % 3) + 1;
       const g2 = ((ch >> 5) % 2) + 1;
-      bars += `<rect x="${x}" y="2" width="${w1}" height="${height - 14}" fill="#0f172a"/>`;
+      bars += `<rect x="${x}" y="3" width="${w1}" height="${height - 15}" fill="#0f172a"/>`;
       x += w1 + g1;
-      bars += `<rect x="${x}" y="2" width="${w2}" height="${height - 14}" fill="#0f172a"/>`;
+      bars += `<rect x="${x}" y="3" width="${w2}" height="${height - 15}" fill="#0f172a"/>`;
+      totalBarW = x + w2;
       x += w2 + g2;
-      if (x > width - 8) break;
     }
+    const padX = 8;
+    const minTextW = str.length * 5.8;
+    const innerW = Math.max(totalBarW, minTextW);
+    const svgW = Math.ceil(innerW + padX * 2);
+    const offsetX = ((svgW - totalBarW) / 2).toFixed(1);
     return `
-      <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" class="mx-auto">
-        <rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff" rx="2"/>
-        ${bars}
-        <text x="${width / 2}" y="${height - 2}" text-anchor="middle" font-family="monospace" font-size="9" font-weight="bold" fill="#0f172a">${str}</text>
+      <svg width="${svgW}" height="${height}" viewBox="0 0 ${svgW} ${height}" xmlns="http://www.w3.org/2000/svg" class="mx-auto" style="display:block;margin:0 auto;max-width:100%;height:auto;max-height:${height}px;">
+        <rect x="0" y="0" width="${svgW}" height="${height}" fill="#ffffff" rx="2"/>
+        <g transform="translate(${offsetX}, 0)">${bars}</g>
+        <text x="${svgW / 2}" y="${height - 2}" text-anchor="middle" font-family="monospace" font-size="9" font-weight="bold" fill="#0f172a">${str}</text>
       </svg>
     `;
   },
@@ -75,7 +81,10 @@ const LabelsPoModule = {
     const todayStr = (labelObj.printed_at || new Date().toISOString().slice(0, 10)).slice(0, 10).split("-").reverse().join("-");
     const formattedLot = this.formatLotPreview(labelObj.lot_no, meta.lotFmt);
     const qrPayload = `${labelObj.part_code}-${formattedLot}-1`;
-    const barcodeSvg = this.buildBarcodeSvg(labelObj.label_code || qrPayload, 230, 38);
+    const actualCode = labelObj.label_code || qrPayload;
+    const barcodeSvg = this.buildBarcodeSvg(actualCode, 185, 34);
+    const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=96x96&data=${encodeURIComponent(actualCode)}`;
+    const qrBadgeHtml = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:4px 6px;border:1px dashed #334155;background:#fff;"><div><div style="font-size:9px;font-weight:bold;color:#475569;">MÃ QR ${isBox ? "THÙNG (CARTON)" : "BỌC (BAG)"}</div><div style="font-family:monospace;font-size:10px;font-weight:bold;word-break:break-all;">${actualCode}</div></div><img src="${qrImgUrl}" alt="QR" style="width:62px;height:62px;flex-shrink:0;" /></div>`;
 
     // Xác định màu nền giấy tem nhạt dễ đọc chữ đen khi in
     const paperBgMap = {
@@ -141,7 +150,7 @@ const LabelsPoModule = {
               <div class="text-[10px] font-extrabold text-emerald-700">PASS</div>
             </div>
           </div>
-          <div class="mt-2">${barcodeSvg}</div>
+          <div class="mt-2"><div class="flex justify-center my-1.5">${barcodeSvg}</div>${qrBadgeHtml}</div>
         </div>
       `;
     }
@@ -191,7 +200,7 @@ const LabelsPoModule = {
             </div>
             <div class="border border-slate-900 px-2.5 py-1 text-center bg-white font-bold">CHECKER: OK</div>
           </div>
-          <div class="mt-2">${barcodeSvg}</div>
+          <div class="mt-2"><div class="flex justify-center my-1.5">${barcodeSvg}</div>${qrBadgeHtml}</div>
         </div>
       `;
     }
@@ -243,7 +252,7 @@ const LabelsPoModule = {
             <div class="text-[10px] font-extrabold text-emerald-700">OK</div>
           </div>
         </div>
-        <div class="mt-2">${barcodeSvg}</div>
+        <div class="mt-2"><div class="flex justify-center my-1.5">${barcodeSvg}</div>${qrBadgeHtml}</div>
       </div>
     `;
   },

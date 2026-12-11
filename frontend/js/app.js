@@ -1,7 +1,6 @@
 const ROLE_MENUS = {
   admin: [
     { id: "trace", label: "Tra cứu & truy xuất", short: "Tra cứu", render: (c) => TraceModule.render(c) },
-    { id: "packaging_qr", label: "Đóng gói Thùng & Bọc (QR)", short: "Đóng gói", render: (c) => PackagesModule.render(c) },
     { id: "stock_in", label: "Quản lý nhập kho", short: "Nhập kho", render: (c) => WarehouseModule.renderStockIn(c) },
     { id: "stock_out", label: "Quản lý xuất hàng", short: "Xuất hàng", render: (c) => WarehouseModule.renderStockOut(c) },
     { id: "inventory", label: "Tồn kho sản phẩm / LOTNO", short: "Tồn kho", render: (c) => WarehouseModule.renderInventory(c) },
@@ -17,7 +16,6 @@ const ROLE_MENUS = {
   ],
   warehouse: [
     { id: "trace", label: "Tra cứu & truy xuất", short: "Tra cứu", render: (c) => TraceModule.render(c) },
-    { id: "packaging_qr", label: "Đóng gói Thùng & Bọc (QR)", short: "Đóng gói", render: (c) => PackagesModule.render(c) },
     { id: "stock_in", label: "Quản lý nhập kho", short: "Nhập kho", render: (c) => WarehouseModule.renderStockIn(c) },
     { id: "stock_out", label: "Quản lý xuất hàng", short: "Xuất hàng", render: (c) => WarehouseModule.renderStockOut(c) },
     { id: "inventory", label: "Tồn kho sản phẩm / LOTNO", short: "Tồn kho", render: (c) => WarehouseModule.renderInventory(c) },
@@ -141,10 +139,7 @@ const App = {
     const container = document.getElementById("tabContent");
     container.innerHTML = `<div class="py-12 text-center text-sm text-slate-400">Đang tải dữ liệu...</div>`;
     await target.render(container);
-    if ((tabId === "stock_in" || tabId === "stock_out") && typeof WarehouseModule !== "undefined" && WarehouseModule.mountQrPanels) {
-      WarehouseModule.mountQrPanels();
     }
-  }
 };
 
 window.addEventListener("DOMContentLoaded", () => App.init());
