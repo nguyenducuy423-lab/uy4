@@ -115,7 +115,7 @@ const WarehouseModule = {
                 <td class="font-bold text-blue-700">${l.lot_no}</td>
                 <td class="font-semibold">${l.part_code}</td>
                 <td>${l.part_name || '-'}</td>
-                <td><span class="badge text-white" style="background:${l.color_hex || '#475569'}">${l.label_color || '-'}</span></td>
+                <td><span class="badge whitespace-nowrap border border-slate-300" style="background:${l.color_hex || '#64748b'}; color:${['#ffffff','#f8fafc','#f1f5f9','#fef9c3','#dcfce7','#e0f2fe'].includes((l.color_hex||'').toLowerCase()) ? '#1e293b' : '#ffffff'}">${l.label_color || '-'}</span></td>
                 <td class="font-bold text-emerald-700">${l.qty_available.toLocaleString()} pcs</td>
                 <td class="text-rose-600 font-semibold">${l.qty_damaged}</td>
                 <td><span class="badge bg-slate-100 text-slate-700">${l.location}</span></td>
