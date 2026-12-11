@@ -4,52 +4,54 @@ const QrScannerModal = {
   detector: null,
   onResultCallback: null,
   devices: [],
+  scanCount: 0,
 
   async open(title, onResult) {
     this.onResultCallback = onResult;
+    this.scanCount = 0;
     let modal = document.getElementById("globalQrScannerModal");
     if (!modal) {
       modal = document.createElement("div");
       modal.id = "globalQrScannerModal";
-      modal.className = "fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4";
+      modal.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.78);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;";
       document.body.appendChild(modal);
     }
 
     modal.innerHTML = `
-      <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
-        <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
-          <span class="font-bold text-sm">${title || "Quét mã QR"}</span>
-          <button type="button" onclick="QrScannerModal.close()" class="px-3 py-1 bg-rose-600 hover:bg-rose-700 rounded-lg text-xs font-bold">Đóng</button>
+      <div style="background:#fff;width:100%;max-width:440px;border-radius:16px;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,0.35);">
+        <div style="background:#0f172a;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:14px;">${title || "Quét mã QR"}</strong>
+          <button type="button" onclick="QrScannerModal.close()" style="background:#e11d48;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:bold;cursor:pointer;">Đóng</button>
         </div>
-        <div class="p-4 space-y-3 text-xs">
-          <div id="qrCamSelectWrap" class="hidden">
-            <select id="qrCamSelect" onchange="QrScannerModal.startStream(this.value)" class="w-full px-2.5 py-1.5 border rounded-lg bg-white"></select>
+        <div style="padding:14px;display:flex;flex-direction:column;gap:10px;font-size:12px;">
+          <div id="qrCamSelectWrap" style="display:none;">
+            <select id="qrCamSelect" onchange="QrScannerModal.startStream(this.value)" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;"></select>
           </div>
-          <div id="qrReaderBox" class="w-full rounded-xl overflow-hidden bg-slate-950 min-h-[240px] flex items-center justify-center text-white p-3 text-center">
-            <video id="qrVideoEl" playsinline autoplay muted class="w-full max-h-[260px] object-cover rounded-lg"></video>
+          <div style="position:relative;width:100%;background:#020617;border-radius:10px;overflow:hidden;min-height:220px;display:flex;align-items:center;justify-content:center;">
+            <video id="qrVideoEl" playsinline autoplay muted style="width:100%;max-height:250px;object-fit:cover;"></video>
           </div>
-          <div id="qrCamStatus" class="text-slate-600 text-center font-medium">Đang kết nối Camera...</div>
-          <div class="grid grid-cols-2 gap-2 pt-1">
-            <label class="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg font-bold text-center cursor-pointer">
+          <div id="qrCamStatus" style="color:#334155;text-align:center;font-weight:600;">Đang khởi động camera và bộ quét QR...</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <label style="padding:8px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:8px;font-weight:700;text-align:center;cursor:pointer;">
               Chọn ảnh QR
-              <input type="file" accept="image/*" capture="environment" class="hidden" onchange="QrScannerModal.handleImageFile(this)" />
+              <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="QrScannerModal.handleImageFile(this)" />
             </label>
-            <button type="button" onclick="QrScannerModal.focusManualInput()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-bold">
+            <button type="button" onclick="QrScannerModal.focusManualInput()" style="padding:8px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-radius:8px;font-weight:700;cursor:pointer;">
               Nhập mã tay
             </button>
           </div>
-          <div id="qrManualWrap" class="flex gap-2">
-            <input id="qrManualInput" type="text" placeholder="Dán hoặc nhập mã CTN-... / BAG-..." class="flex-1 px-3 py-2 border rounded-lg" />
-            <button type="button" onclick="QrScannerModal.submitManual()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold">Tra</button>
+          <div style="display:flex;gap:8px;">
+            <input id="qrManualInput" type="text" placeholder="Nhập hoặc dán mã (CTN-... / BAG-...)" style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;" />
+            <button type="button" onclick="QrScannerModal.submitManual()" style="background:#1d4ed8;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer;">Tra</button>
           </div>
         </div>
       </div>
     `;
-    modal.classList.remove("hidden");
+    modal.style.display = "flex";
 
     if ("BarcodeDetector" in window) {
       try {
-        this.detector = new window.BarcodeDetector({ formats: ["qr_code", "code_128", "code_39"] });
+        this.detector = new window.BarcodeDetector({ formats: ["qr_code", "code_128", "code_39", "data_matrix", "ean_13"] });
       } catch (_) {
         this.detector = null;
       }
@@ -61,7 +63,7 @@ const QrScannerModal = {
   async initCameras() {
     const statusEl = document.getElementById("qrCamStatus");
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if (statusEl) statusEl.textContent = "Trình duyệt chặn Camera trên HTTP; hãy dùng 'Chọn ảnh QR' hoặc 'Nhập mã tay'.";
+      if (statusEl) statusEl.textContent = "Trình duyệt chặn camera; hãy dùng 'Chọn ảnh QR' hoặc 'Nhập mã tay'.";
       return;
     }
     try {
@@ -73,14 +75,14 @@ const QrScannerModal = {
       const selWrap = document.getElementById("qrCamSelectWrap");
       const sel = document.getElementById("qrCamSelect");
       if (this.devices.length > 1 && sel && selWrap) {
-        selWrap.classList.remove("hidden");
+        selWrap.style.display = "block";
         sel.innerHTML = this.devices.map((d, i) => `<option value="${d.deviceId}">${d.label || "Camera #" + (i + 1)}</option>`).join("");
         const backCam = this.devices.find(d => /back|rear|environment/i.test(d.label || ""));
         if (backCam) sel.value = backCam.deviceId;
       }
       await this.startStream(sel && sel.value ? sel.value : null);
     } catch (err) {
-      if (statusEl) statusEl.textContent = "Không mở được Camera (" + (err.name || err.message) + "). Hãy dùng 'Chọn ảnh QR' hoặc nhập mã.";
+      if (statusEl) statusEl.textContent = "Lỗi quyền camera (" + (err.name || err.message) + "). Hãy dùng 'Chọn ảnh QR' hoặc nhập mã tay.";
     }
   },
 
@@ -90,54 +92,97 @@ const QrScannerModal = {
     const statusEl = document.getElementById("qrCamStatus");
     if (!video) return;
 
-    const constraints = {
-      video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: "environment" } },
-      audio: false
-    };
+    const videoConstraint = deviceId
+      ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } };
+
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia(constraints);
+      this.stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false });
       video.srcObject = this.stream;
       await video.play();
-      if (statusEl) statusEl.textContent = "Đang mở Camera — đưa mã QR vào khung hình...";
+      const engineName = typeof window.jsQR === "function" ? "jsQR" : (this.detector ? "BarcodeDetector" : "Không có bộ giải mã");
+      if (statusEl) statusEl.textContent = "Camera đã bật (" + engineName + ") — đưa mã QR cách đều khung hình...";
       this.startScanLoop(video);
     } catch (err) {
-      if (statusEl) statusEl.textContent = "Lỗi luồng Camera: " + (err.message || err.name);
+      if (statusEl) statusEl.textContent = "Không mở được luồng camera: " + (err.message || err.name);
     }
   },
 
+  decodeFromCanvas(canvas, ctx) {
+    if (typeof window.jsQR === "function") {
+      try {
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const qr = window.jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "attemptBoth" });
+        if (qr && qr.data && qr.data.trim()) return qr.data.trim();
+      } catch (_) {}
+    }
+    return null;
+  },
+
   startScanLoop(video) {
-    if (!this.detector) return;
     const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
     this.scanTimer = setInterval(async () => {
       if (!video.videoWidth || !video.videoHeight) return;
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+      this.scanCount += 1;
+
+      const maxDim = 640;
+      const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      try {
-        const codes = await this.detector.detect(canvas);
-        if (codes && codes.length > 0 && codes[0].rawValue) {
-          this.emitResult(codes[0].rawValue.trim());
-        }
-      } catch (_) {}
-    }, 350);
+
+      const jsQrVal = this.decodeFromCanvas(canvas, ctx);
+      if (jsQrVal) {
+        this.emitResult(jsQrVal);
+        return;
+      }
+
+      if (this.detector) {
+        try {
+          const codes = await this.detector.detect(canvas);
+          if (codes && codes.length > 0 && codes[0].rawValue && codes[0].rawValue.trim()) {
+            this.emitResult(codes[0].rawValue.trim());
+            return;
+          }
+        } catch (_) {}
+      }
+
+      const statusEl = document.getElementById("qrCamStatus");
+      if (statusEl && this.scanCount % 4 === 0) {
+        statusEl.textContent = "Đang quét... (" + this.scanCount + " lượt) — giữ QR đủ sáng & không bị lóa";
+      }
+    }, 300);
   },
 
   async handleImageFile(input) {
     const file = input.files && input.files[0];
     if (!file) return;
     const statusEl = document.getElementById("qrCamStatus");
-    if (this.detector) {
-      try {
-        const bitmap = await createImageBitmap(file);
-        const codes = await this.detector.detect(bitmap);
-        if (codes && codes.length > 0 && codes[0].rawValue) {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement("canvas");
+      const maxDim = 900;
+      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+      const val = this.decodeFromCanvas(canvas, ctx);
+      if (val) {
+        this.emitResult(val);
+        return;
+      }
+      if (this.detector) {
+        const codes = await this.detector.detect(canvas);
+        if (codes && codes.length > 0 && codes[0].rawValue && codes[0].rawValue.trim()) {
           this.emitResult(codes[0].rawValue.trim());
           return;
         }
-      } catch (_) {}
-    }
-    if (statusEl) statusEl.textContent = "Đã chọn ảnh: " + file.name + ". Hãy nhập/dán mã QR vào ô bên dưới để tra ngay.";
+      }
+    } catch (_) {}
+    if (statusEl) statusEl.textContent = "Chưa đọc được mã từ ảnh " + file.name + ". Hãy chụp rõ mã QR hoặc nhập mã tay bên dưới.";
     this.focusManualInput();
   },
 
@@ -173,6 +218,6 @@ const QrScannerModal = {
   close() {
     this.stopStream();
     const modal = document.getElementById("globalQrScannerModal");
-    if (modal) modal.classList.add("hidden");
+    if (modal) modal.style.display = "none";
   }
 };

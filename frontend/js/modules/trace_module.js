@@ -17,7 +17,7 @@ const TraceModule = {
           <div class="flex flex-wrap gap-2 w-full md:w-auto">
             <input id="traceInput" type="text" placeholder="Nhập LOTNO, mã hàng, mã tem..."
               class="flex-1 md:w-64 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-blue-600" />
-            <button type="button" onclick="TraceModule.openDirectQrModal()" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-bold whitespace-nowrap">Quét QR</button>
+            <button type="button" onclick="QrScannerModal.open('Quét mã QR', (qr) => { const inp = document.getElementById('traceInput'); if (inp) { inp.value = qr; TraceModule.search(); } })" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-bold whitespace-nowrap">Quét QR</button>
             <button onclick="TraceModule.search()" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-sm font-medium whitespace-nowrap">
               Truy xuất
             </button>
