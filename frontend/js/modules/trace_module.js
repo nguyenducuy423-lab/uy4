@@ -89,21 +89,21 @@ const TraceModule = {
     }
     m.style.display = "flex";
     m.innerHTML = `
-      <div style="background:#fff;width:100%;max-width:440px;border-radius:16px;overflow:hidden;box-shadow:0 20px 45px rgba(0,0,0,0.4);">
+      <div style="background:#fff;width:100%;max-width:450px;border-radius:16px;overflow:hidden;box-shadow:0 20px 45px rgba(0,0,0,0.4);">
         <div style="background:#0f172a;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:14px;">Quét mã QR / Mã vạch</strong>
+          <strong style="font-size:14px;">Quét mã QR / Tải ảnh QR</strong>
           <button type="button" id="traceQrCloseBtn" style="background:#e11d48;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:bold;cursor:pointer;">Đóng</button>
         </div>
         <div style="padding:14px;display:flex;flex-direction:column;gap:10px;font-size:12px;">
           <select id="traceQrCamSel" style="display:none;width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;"></select>
           <div style="background:#020617;border-radius:10px;overflow:hidden;min-height:210px;display:flex;align-items:center;justify-content:center;">
-            <video id="traceQrVideo" playsinline autoplay muted style="width:100%;max-height:240px;object-fit:cover;"></video>
+            <video id="traceQrVideo" playsinline autoplay muted style="width:100%;max-height:240px;object-fit:contain;"></video>
           </div>
           <div id="traceQrStatus" style="color:#334155;text-align:center;font-weight:600;">Đang khởi động camera...</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <label style="padding:8px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:8px;font-weight:700;text-align:center;cursor:pointer;">
-              Chọn ảnh QR
-              <input id="traceQrFile" type="file" accept="image/*" capture="environment" style="display:none;" />
+              Tải ảnh QR lên
+              <input id="traceQrFile" type="file" accept="image/*" style="display:none;" />
             </label>
             <button type="button" id="traceQrFocusBtn" style="padding:8px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-radius:8px;font-weight:700;cursor:pointer;">Nhập mã tay</button>
           </div>
@@ -159,40 +159,131 @@ const TraceModule = {
       catch (_) { return null; }
     })() : null;
 
-    const decodeCanvas = async (canvas, ctx) => {
-      if (typeof window.jsQR === "function") {
-        try {
-          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const hit = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
-          if (hit && hit.data && hit.data.trim()) return hit.data.trim();
-        } catch (_) {}
+    const tryJsQrOnCanvas = (canvas, ctx, highContrast = false) => {
+      if (typeof window.jsQR !== "function") return null;
+      try {
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = img.data;
+        if (highContrast) {
+          for (let i = 0; i < data.length; i += 4) {
+            const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+            const v = lum > 138 ? 255 : 0;
+            data[i] = data[i + 1] = data[i + 2] = v;
+          }
+        }
+        const hit = window.jsQR(data, canvas.width, canvas.height, { inversionAttempts: "attemptBoth" });
+        if (hit && hit.data && hit.data.trim()) return hit.data.trim();
+      } catch (_) {}
+      return null;
+    };
+
+    const decodeCanvasSensitive = async (canvas, ctx, includeContrast = false) => {
+      const direct = tryJsQrOnCanvas(canvas, ctx, false);
+      if (direct) return direct;
+
+      // C?t v?ng trung t?m 60% & 45% ?? b?t m? QR nh? ho?c n?m ? gi?a khung
+      for (const ratio of [0.6, 0.45]) {
+        const cw = Math.max(32, Math.round(canvas.width * ratio));
+        const ch = Math.max(32, Math.round(canvas.height * ratio));
+        const sx = Math.max(0, Math.round((canvas.width - cw) / 2));
+        const sy = Math.max(0, Math.round((canvas.height - ch) / 2));
+        const crop = document.createElement("canvas");
+        crop.width = Math.min(900, cw);
+        crop.height = Math.min(900, ch);
+        const cctx = crop.getContext("2d", { willReadFrequently: true });
+        cctx.drawImage(canvas, sx, sy, cw, ch, 0, 0, crop.width, crop.height);
+        const hit = tryJsQrOnCanvas(crop, cctx, false);
+        if (hit) return hit;
+        if (includeContrast) {
+          const hc = tryJsQrOnCanvas(crop, cctx, true);
+          if (hc) return hc;
+        }
       }
+
+      if (includeContrast) {
+        const fullHc = tryJsQrOnCanvas(canvas, ctx, true);
+        if (fullHc) return fullHc;
+      }
+
       if (detector) {
         try {
           const res = await detector.detect(canvas);
-          if (res && res.length > 0 && res[0].rawValue && res[0].rawValue.trim()) return res[0].rawValue.trim();
+          if (res && res.length > 0 && res[0].rawValue && res[0].rawValue.trim()) {
+            return res[0].rawValue.trim();
+          }
         } catch (_) {}
       }
       return null;
     };
 
-    document.getElementById("traceQrFile").onchange = async (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      const st = document.getElementById("traceQrStatus");
-      await ensureJsQr();
-      try {
-        const bmp = await createImageBitmap(f);
-        const c = document.createElement("canvas");
-        const sc = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
-        c.width = Math.max(1, Math.round(bmp.width * sc));
-        c.height = Math.max(1, Math.round(bmp.height * sc));
-        const cx = c.getContext("2d", { willReadFrequently: true });
-        cx.drawImage(bmp, 0, 0, c.width, c.height);
-        const code = await decodeCanvas(c, cx);
-        if (code) return applyCode(code);
-      } catch (_) {}
-      if (st) st.textContent = "Chưa đọc được mã từ ảnh; hãy chụp rõ mã hoặc nhập mã tay.";
+    const loadImageElement = (file) => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = (e) => reject(e);
+        img.src = reader.result;
+      };
+      reader.onerror = (e) => reject(e);
+      reader.readAsDataURL(file);
+    });
+
+    const fileInputEl = document.getElementById("traceQrFile");
+    if (fileInputEl) {
+      fileInputEl.addEventListener("change", async (e) => {
+        const inputEl = e.target;
+        const f = inputEl.files && inputEl.files[0];
+        const st = document.getElementById("traceQrStatus");
+        if (!f) {
+          if (st) st.textContent = "Chưa chọn file ảnh nào.";
+          return;
+        }
+        if (st) st.textContent = "Đang đọc ảnh: " + f.name + "...";
+        try {
+          const loaded = await ensureJsQr();
+          if (!loaded && !detector && st) {
+            st.textContent = "Không tải được jsQR và trình duyệt không có BarcodeDetector; hãy nhập mã tay.";
+            return;
+          }
+          const img = await loadImageElement(f);
+          const w = img.naturalWidth || img.width || 600;
+          const h = img.naturalHeight || img.height || 600;
+          for (const maxSide of [1600, 1100, 760, 480]) {
+            const sc = Math.min(1, maxSide / Math.max(w, h));
+            const c = document.createElement("canvas");
+            c.width = Math.max(1, Math.round(w * sc));
+            c.height = Math.max(1, Math.round(h * sc));
+            const cx = c.getContext("2d", { willReadFrequently: true });
+            cx.drawImage(img, 0, 0, c.width, c.height);
+            const code = await decodeCanvasSensitive(c, cx, true);
+            if (code) {
+              inputEl.value = "";
+              return applyCode(code);
+            }
+          }
+          if (st) st.textContent = "Chưa đọc được mã QR trong ảnh (" + f.name + "). Hãy chụp/cắt sát mã QR hoặc nhập mã tay.";
+        } catch (err) {
+          if (st) st.textContent = "Lỗi xử lý ảnh: " + (err && (err.message || err.name) || "lỗi không xác định");
+        } finally {
+          inputEl.value = "";
+        }
+      });
+    }
+
+    const getStreamWithFallback = async (devId) => {
+      const attempts = devId
+        ? [{ video: { deviceId: { exact: devId }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }, { video: true, audio: false }]
+        : [
+            { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+            { video: { facingMode: { ideal: "user" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+            { video: true, audio: false }
+          ];
+      let lastErr = null;
+      for (const c of attempts) {
+        try { return await navigator.mediaDevices.getUserMedia(c); }
+        catch (err) { lastErr = err; }
+      }
+      throw lastErr || new Error("Không mở được camera");
     };
 
     const startCam = async (devId) => {
@@ -200,41 +291,40 @@ const TraceModule = {
       const vid = document.getElementById("traceQrVideo");
       const st = document.getElementById("traceQrStatus");
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !vid) {
-        if (st) st.textContent = "Trình duyệt không mở được camera trực tiếp; dùng 'Chọn ảnh QR' hoặc nhập mã tay.";
+        if (st) st.textContent = "Trình duyệt không hỗ trợ camera; hãy dùng 'Tải ảnh QR lên' hoặc nhập mã tay.";
         return;
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: devId ? { deviceId: { exact: devId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false
-        });
+        stream = await getStreamWithFallback(devId);
         vid.srcObject = stream;
         await vid.play();
         const hasJs = await ensureJsQr();
-        if (st) st.textContent = "Camera đã bật (" + (hasJs ? "jsQR" : "Native") + ") — đưa mã vào khung hình...";
+        if (st) st.textContent = "Camera đã bật (" + (hasJs ? "jsQR" : "Native") + ") — độ nhạy cao, đưa mã QR vào khung...";
         const c = document.createElement("canvas");
         const cx = c.getContext("2d", { willReadFrequently: true });
         let ticks = 0;
         timer = setInterval(async () => {
           if (!vid.videoWidth || !vid.videoHeight) return;
           ticks += 1;
-          const sc = Math.min(1, 640 / Math.max(vid.videoWidth, vid.videoHeight));
+          const sc = Math.min(1, 1024 / Math.max(vid.videoWidth, vid.videoHeight));
           c.width = Math.max(1, Math.round(vid.videoWidth * sc));
           c.height = Math.max(1, Math.round(vid.videoHeight * sc));
           cx.drawImage(vid, 0, 0, c.width, c.height);
-          const code = await decodeCanvas(c, cx);
+          const code = await decodeCanvasSensitive(c, cx, ticks % 3 === 0);
           if (code) return applyCode(code);
-          if (st && ticks % 5 === 0) st.textContent = "Đang quét mã... (" + ticks + " lượt)";
-        }, 300);
+          if (st && ticks % 6 === 0) {
+            st.textContent = "Đang quét độ nhạy cao (" + ticks + " lượt)...";
+          }
+        }, 180);
       } catch (err) {
-        if (st) st.textContent = "Lỗi camera (" + (err.name || err.message) + "). Hãy dùng 'Chọn ảnh QR' hoặc nhập mã tay.";
+        if (st) st.textContent = "Lỗi camera (" + (err.name || err.message) + "). Hãy dùng 'Tải ảnh QR lên' hoặc nhập mã tay.";
       }
     };
 
     (async () => {
       try {
         if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
-          const pre = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }).catch(() => null);
+          const pre = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }).catch(() => null);
           if (pre) pre.getTracks().forEach(t => t.stop());
           const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
           const sel = document.getElementById("traceQrCamSel");
